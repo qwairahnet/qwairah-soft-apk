@@ -9,7 +9,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,13 +41,19 @@ jobs:
           curl -fSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
           unzip -q cmdline-tools.zip
           rm -rf latest cmdline-tools.zip
-          mv cmdline-tools latest
+          if [ -d "cmdline-tools" ]; then
+            mv cmdline-tools latest
+          fi
           yes | ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" --licenses
           ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" \
             "platform-tools" \
             "platforms;android-33" \
             "build-tools;33.0.2"
           ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
+
+      - name: Clean stale buildozer platform artifacts
+        run: |
+          rm -rf .buildozer/android/platform/build-* bin
 
       - name: Build Android APK
         env:
@@ -58,13 +65,13 @@ jobs:
           buildozer -v android debug 2>&1 | tee build.log
           EXIT_CODE=${PIPESTATUS[0]}
           if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== LAST 120 LINES BEFORE ERROR ==="
-            grep -n -C 8 -E "(Error|ERROR|Exception|Traceback|Failed|command failed|No such file|not found|undefined reference)" build.log | tail -n 120 || tail -n 120 build.log
+            echo "=== EXACT TAIL OF BUILD LOG ==="
+            tail -n 65 build.log
             exit $EXIT_CODE
           fi
 
       - name: Upload APK Artifact
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: qwairahsoft-debug-apk
