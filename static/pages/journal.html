@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>قيد يومي مستقل - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">📒 قيد يومي مستقل</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div><label>رقم القيد</label><input id="doc_no" type="number" class="en-num" /></div>
+        <div><label>المبلغ</label><input id="total" type="number" class="en-num" /></div>
+        <div><label>العملة</label><select id="currency_code"></select></div>
+        <div><label>من حساب (مدين)</label><select id="account_id"></select></div>
+        <div><label>إلى حساب (دائن)</label><select id="counter_account_id"></select></div>
+        <div><label>التاريخ</label><input id="doc_date" type="datetime-local" class="en-num" /></div>
+        <div style="grid-column: span 3;"><label>شرح القيد</label><input id="statement" /></div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn-gold" onclick="saveJournal()">💾 حفظ القيد وترحيله</button>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    document.getElementById('doc_date').value = new Date().toISOString().slice(0,16);
+    async function initJ() {
+      const [aRes, cRes, nRes] = await Promise.all([
+        fetch('/api/accounts'), fetch('/api/currencies'), fetch('/api/next-doc-no?doc_type=journal')
+      ]);
+      const accs = await aRes.json();
+      const curs = await cRes.json();
+      const nxt = await nRes.json();
+      document.getElementById('doc_no').value = nxt.next_no;
+      const opts = accs.map(a => `<option value="${a.id}">${a.name} (${a.account_number})</option>`).join('');
+      document.getElementById('account_id').innerHTML = opts;
+      document.getElementById('counter_account_id').innerHTML = opts;
+      document.getElementById('currency_code').innerHTML = curs.map(c => `<option value="${c.code}" data-rate="${c.rate}">${c.name} (${c.code})</option>`).join('');
+    }
+    async function saveJournal() {
+      const curSel = document.getElementById('currency_code');
+      const rate = Number(curSel.options[curSel.selectedIndex]?.getAttribute('data-rate') || 1);
+      const res = await fetch('/api/documents', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          doc_type: 'journal',
+          doc_no: document.getElementById('doc_no').value,
+          total: document.getElementById('total').value,
+          account_id: document.getElementById('account_id').value,
+          counter_account_id: document.getElementById('counter_account_id').value,
+          currency_code: curSel.value,
+          exchange_rate: rate,
+          doc_date: document.getElementById('doc_date').value,
+          statement: document.getElementById('statement').value
+        })
+      });
+      const d = await res.json();
+      if (d.status === 'ok') { alert('✅ تم ترحيل القيد اليومي'); location.reload(); }
+      else alert(d.message);
+    }
+    initJ();
+  </script>
+</body>
+</html>

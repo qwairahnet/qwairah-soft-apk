@@ -1,753 +1,713 @@
 import os
-import sys
 import json
 import sqlite3
 import hashlib
-import datetime
 import shutil
+from datetime import datetime, timedelta
 from pathlib import Path
+from flask import Flask, request, jsonify, send_from_directory, send_file
 
-# محاولة استيراد مكتبات الواجهة/أندرويد عند التشغيل على الهاتف أو سطح المكتب
-try:
-    from kivy.app import App
-    from kivy.uix.boxlayout import BoxLayout
-    from kivy.core.window import Window
-    from kivy.utils import platform
-    KIVY_AVAILABLE = True
-except Exception:
-    KIVY_AVAILABLE = False
+app = Flask(__name__, static_folder="static", static_url_path="")
 
-try:
-    from jnius import autoclass, cast
-    ANDROID_AVAILABLE = True
-except Exception:
-    ANDROID_AVAILABLE = False
+BASE_DIR = Path(os.environ.get("QWAIRAH_DATA_DIR", Path.home() / "qwairah_data"))
+BASE_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = BASE_DIR / "qwairah_soft.db"
+BACKUP_DIR = BASE_DIR / "backups"
+BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
+ACTIVATION_PHONES = ["+967771096572", "+967781055501", "+967715107412", "+967735162242"]
+TRIAL_LIMIT = 100
+SECRET_SALT = "QWAIRAH_SOFT_2026_ADEN_YEMEN"
 
-APP_NAME = "قـويــره سوفت"
-APP_EN_NAME = "QWAIRAH SOFT"
-MASTER_PASSWORD = "735162242"
-FREE_OPERATION_LIMIT = 100
-ACTIVATION_PHONES = ["735162242", "734301802", "782834242"]
-DEFAULT_DB_NAME = "qwairah_soft.db"
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
 
-MANDATORY_ACCOUNTS = [
-    ("1", "الأصول", "أصل", "0", 1),
-    ("11", "الأصول المتداولة", "أصل", "1", 1),
-    ("111", "النقدية والصناديق", "أصل", "11", 1),
-    ("1111", "الصندوق الرئيسي", "أصل", "111", 1),
-    ("1112", "صندوق البنك / الكريمي", "أصل", "111", 1),
-    ("112", "العملاء والمدينون", "أصل", "11", 1),
-    ("1121", "عملاء الشبكة والمبيعات", "أصل", "112", 1),
-    ("113", "المخزون السلعي", "أصل", "11", 1),
-    ("1131", "مخزون الكروت والأصناف", "أصل", "113", 1),
-    ("12", "الأصول الثابتة", "أصل", "1", 1),
-    ("121", "أجهزة الشبكات والمعدات", "أصل", "12", 1),
-    ("122", "الطاقة الشمسية والبطاريات", "أصل", "12", 1),
-    ("2", "الخصوم والالتزامات", "خصم", "0", 1),
-    ("21", "الموردون والدائنون", "خصم", "2", 1),
-    ("211", "موردو الأصناف والخدمات", "خصم", "21", 1),
-    ("3", "حقوق الملكية", "حقوق ملكية", "0", 1),
-    ("31", "رأس المال", "حقوق ملكية", "3", 1),
-    ("4", "الإيرادات", "إيراد", "0", 1),
-    ("41", "إيرادات المبيعات والكروت", "إيراد", "4", 1),
-    ("5", "المصروفات", "مصروف", "0", 1),
-    ("51", "مصروفات التشغيل والصيانة", "مصروف", "5", 1),
-]
-
-
-def get_storage_dir() -> Path:
-    if ANDROID_AVAILABLE:
-        try:
-            PythonActivity = autoclass("org.kivy.android.PythonActivity")
-            ctx = PythonActivity.mActivity
-            base_dir = Path(ctx.getExternalFilesDir(None).getAbsolutePath())
-            target = base_dir / "QwairahSoft"
-            target.mkdir(parents=True, exist_ok=True)
-            return target
-        except Exception:
-            pass
-    target = Path.cwd() / "qwairah_data"
-    target.mkdir(parents=True, exist_ok=True)
-    return target
-
-
-def generate_activation_code(phone: str) -> str:
-    clean_phone = "".join(ch for ch in str(phone) if ch.isdigit())
-    raw = f"QWAIRAH-SOFT::{clean_phone}::{MASTER_PASSWORD}".encode("utf-8")
-    digest = hashlib.sha256(raw).hexdigest().upper()
+def compute_activation_code(phone_or_id: str) -> str:
+    clean = "".join(ch for ch in phone_or_id if ch.isdigit())
+    digest = hashlib.sha256(f"{SECRET_SALT}:{clean}".encode()).hexdigest().upper()
     return f"QWS-{digest[:4]}-{digest[4:8]}-{digest[8:12]}"
 
+def init_db():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.executescript("""
+    CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS currencies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        symbol TEXT,
+        rate REAL NOT NULL DEFAULT 1.0,
+        is_official INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS warehouses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        location TEXT,
+        is_default INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL, -- 'account_cat', 'item_group', 'unit'
+        name TEXT NOT NULL,
+        UNIQUE(kind, name)
+    );
+    CREATE TABLE IF NOT EXISTS accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_number TEXT UNIQUE NOT NULL,
+        name TEXT UNIQUE NOT NULL,
+        main_type TEXT NOT NULL,
+        sub_type TEXT NOT NULL,
+        branch_type TEXT NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'YER',
+        phone TEXT,
+        address TEXT,
+        relatives TEXT,
+        credit_limit REAL DEFAULT 0,
+        notify_whatsapp INTEGER DEFAULT 1,
+        notify_sms INTEGER DEFAULT 0,
+        notify_telegram INTEGER DEFAULT 0,
+        alert_schedule TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        group_name TEXT DEFAULT 'عام',
+        unit_name TEXT DEFAULT 'قطعة',
+        buy_price REAL DEFAULT 0,
+        sell_price REAL DEFAULT 0,
+        stock_qty REAL DEFAULT 0,
+        warehouse_id INTEGER DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS vouchers_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_no INTEGER NOT NULL,
+        doc_type TEXT NOT NULL, -- sale, purchase, sale_return, purchase_return, quote, po, receipt, payment, journal, fx, stock_in, stock_out, stock_transfer, stock_adjust
+        pay_mode TEXT DEFAULT 'آجل',
+        is_return INTEGER DEFAULT 0,
+        warehouse_id INTEGER DEFAULT 1,
+        account_id INTEGER,
+        counter_account_id INTEGER,
+        currency_code TEXT DEFAULT 'YER',
+        exchange_rate REAL DEFAULT 1.0,
+        to_currency_code TEXT,
+        to_exchange_rate REAL DEFAULT 1.0,
+        subtotal REAL DEFAULT 0,
+        discount REAL DEFAULT 0,
+        extra_fees REAL DEFAULT 0,
+        total REAL DEFAULT 0,
+        paid_amount REAL DEFAULT 0,
+        doc_date TEXT NOT NULL,
+        statement TEXT,
+        notes TEXT,
+        attachment_path TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS voucher_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id INTEGER NOT NULL,
+        item_id INTEGER,
+        item_name TEXT,
+        qty REAL DEFAULT 1,
+        price REAL DEFAULT 0,
+        total REAL DEFAULT 0,
+        FOREIGN KEY(doc_id) REFERENCES vouchers_invoices(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS ledger_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id INTEGER NOT NULL,
+        account_id INTEGER NOT NULL,
+        currency_code TEXT NOT NULL,
+        exchange_rate REAL NOT NULL DEFAULT 1.0,
+        debit REAL NOT NULL DEFAULT 0,
+        credit REAL NOT NULL DEFAULT 0,
+        debit_base REAL NOT NULL DEFAULT 0,
+        credit_base REAL NOT NULL DEFAULT 0,
+        entry_date TEXT NOT NULL,
+        statement TEXT,
+        FOREIGN KEY(doc_id) REFERENCES vouchers_invoices(id) ON DELETE CASCADE
+    );
+    """)
 
-class QwairahDatabase:
-    def __init__(self, db_path: Path):
-        self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.init_schema()
-        self.seed_defaults()
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    expiry_str = (datetime.now() + timedelta(days=365)).strftime("%Y-%m-%d")
 
-    def init_schema(self):
-        cur = self.conn.cursor()
-        cur.executescript("""
-        CREATE TABLE IF NOT EXISTS system_meta (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        );
+    default_settings = {
+        # 1. البيانات الشخصية
+        "company_name": "قـويــره سوفت",
+        "company_name_en": "QWAIRAH SOFT",
+        "company_address": "عدن - خور مكسر",
+        "company_address_en": "Aden - Khor Maksar",
+        "company_phone": "735162242",
+        "company_email": "qwairah@gmail.com",
+        "company_logo": "QWAIRAH_SOFT.png",
+        "company_signature": "",
+        "auth_template": "نرجو المصادقة على صحة الرصيد الموضح أعلاه.",
+        # 2. خيارات الطباعة
+        "print_show_header": "1",
+        "print_einvoice": "1",
+        "print_top_rows": "3",
+        "print_ascending": "1",
+        "print_show_date": "1",
+        "print_all_currencies": "1",
+        "label_debit": "مدين / عليه",
+        "label_credit": "دائن / له",
+        "statement_footer_note": "",
+        "invoice_footer_note": "",
+        "show_balance_on_voucher": "1",
+        "tafqeet_numbers": "1",
+        "hide_doc_col": "0",
+        "show_totals_bottom": "1",
+        "one_invoice_per_page": "0",
+        "print_signature_on_invoice": "1",
+        "print_font_size": "14",
+        "print_font_color": "#063b21",
+        # 3. خيارات الأمان والتفعيل
+        "password_enabled": "0",
+        "app_password": "735162242",
+        "is_activated": "0",
+        "activation_code": "",
+        "start_date": today_str,
+        "expiry_date": expiry_str,
+        "annual_fee": "50 SAR",
+        # 7. خيارات حفظ البيانات
+        "auto_daily_backup": "1",
+        "local_backup_folder": str(BACKUP_DIR),
+        "backup_attach_images": "1",
+        "auto_backup_time": "23:00",
+        "google_account_email": "qwairah@gmail.com",
+        "google_drive_folder": "QwairahSoft_Backups",
+        "notify_on_amount_add": "1",
+        # 8. خيارات الإشعارات
+        "msg_prefix": "عميلنا العزيز، نشكركم لتعاملكم مع قـويــره سوفت",
+        "msg_suffix": "للاستفسار يرجى التواصل معنا.",
+        "msg_alayk": "عليك",
+        "msg_lak": "لك",
+        "msg_show_prefix_suffix": "1",
+        "msg_attach_media": "1",
+        "msg_include_details": "1",
+        "msg_include_date": "1",
+        "msg_media_format": "pdf",
+        "msg_auto_whatsapp": "1",
+        "msg_auto_sms": "0",
+        "msg_auto_telegram": "0",
+        # 9. خيارات أخرى
+        "allow_edit_entry_date": "1",
+        "default_cash_account_id": "",
+        "view_previous_years": "1",
+        "use_whatsapp_business": "1",
+        "app_font_size": "15",
+        "app_font_color": "#FFD700",
+        "invoice_create_font_size": "15",
+        "voucher_create_font_size": "15",
+        "auto_item_price": "1",
+        "auto_qty_one": "1",
+        "update_sell_price_on_purchase": "0",
+        "show_time_in_account": "1",
+    }
+    for k, v in default_settings.items():
+        cur.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (k, str(v)))
 
-        CREATE TABLE IF NOT EXISTS accounts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            code TEXT UNIQUE NOT NULL,
-            name TEXT NOT NULL,
-            acc_type TEXT NOT NULL,
-            parent_code TEXT DEFAULT '0',
-            is_system INTEGER DEFAULT 0,
-            phone TEXT DEFAULT '',
-            address TEXT DEFAULT '',
-            opening_balance REAL DEFAULT 0.0,
-            currency TEXT DEFAULT 'YER',
-            active INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL
-        );
+    # Default Currencies
+    cur.execute("INSERT OR IGNORE INTO currencies(code, name, symbol, rate, is_official) VALUES('YER', 'ريال يمني', 'ر.ي', 1.0, 1)")
+    cur.execute("INSERT OR IGNORE INTO currencies(code, name, symbol, rate, is_official) VALUES('SAR', 'ريال سعودي', 'ر.س', 430.0, 0)")
+    cur.execute("INSERT OR IGNORE INTO currencies(code, name, symbol, rate, is_official) VALUES('USD', 'دولار أمريكي', '$', 1620.0, 0)")
+    cur.execute("INSERT OR IGNORE INTO currencies(code, name, symbol, rate, is_official) VALUES('AED', 'درهم إماراتي', 'د.إ', 440.0, 0)")
 
-        CREATE TABLE IF NOT EXISTS items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            code TEXT UNIQUE NOT NULL,
-            name TEXT NOT NULL,
-            category TEXT DEFAULT 'عام',
-            unit TEXT DEFAULT 'حبة',
-            cost_price REAL DEFAULT 0.0,
-            sale_price REAL DEFAULT 0.0,
-            stock_qty REAL DEFAULT 0.0,
-            currency TEXT DEFAULT 'YER',
-            created_at TEXT NOT NULL
-        );
+    # Default Warehouse
+    cur.execute("INSERT OR IGNORE INTO warehouses(id, name, location, is_default) VALUES(1, 'المخزن الرئيسي', 'عدن', 1)")
 
-        CREATE TABLE IF NOT EXISTS currencies (
-            code TEXT PRIMARY KEY,
-            name_ar TEXT NOT NULL,
-            symbol TEXT NOT NULL,
-            rate_to_base REAL NOT NULL DEFAULT 1.0,
-            is_base INTEGER DEFAULT 0
-        );
+    # Default Categories & Units
+    cur.execute("INSERT OR IGNORE INTO categories(kind, name) VALUES('account_cat', 'عام')")
+    cur.execute("INSERT OR IGNORE INTO categories(kind, name) VALUES('item_group', 'عام')")
+    for u in ["لتر", "قطعة", "كيلو", "كيس", "كرتون"]:
+        cur.execute("INSERT OR IGNORE INTO categories(kind, name) VALUES('unit', ?)", (u,))
 
-        CREATE TABLE IF NOT EXISTS invoices (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            inv_type TEXT NOT NULL, -- sale, purchase, sale_return, purchase_return
-            inv_no TEXT UNIQUE NOT NULL,
-            party_account_code TEXT NOT NULL,
-            payment_method TEXT DEFAULT 'cash', -- cash, credit, bank
-            currency TEXT DEFAULT 'YER',
-            exchange_rate REAL DEFAULT 1.0,
-            subtotal REAL DEFAULT 0.0,
-            discount REAL DEFAULT 0.0,
-            total REAL DEFAULT 0.0,
-            notes TEXT DEFAULT '',
-            inv_date TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
+    conn.commit()
+    conn.close()
 
-        CREATE TABLE IF NOT EXISTS invoice_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            invoice_id INTEGER NOT NULL,
-            item_code TEXT NOT NULL,
-            item_name TEXT NOT NULL,
-            qty REAL NOT NULL,
-            unit_price REAL NOT NULL,
-            line_total REAL NOT NULL,
-            FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
-        );
+init_db()
 
-        CREATE TABLE IF NOT EXISTS vouchers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            voucher_type TEXT NOT NULL, -- receipt, payment
-            voucher_no TEXT UNIQUE NOT NULL,
-            account_code TEXT NOT NULL,
-            cash_account_code TEXT NOT NULL,
-            amount REAL NOT NULL,
-            currency TEXT DEFAULT 'YER',
-            exchange_rate REAL DEFAULT 1.0,
-            reference_no TEXT DEFAULT '',
-            notes TEXT DEFAULT '',
-            voucher_date TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
+def get_settings_dict():
+    conn = get_db()
+    rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    conn.close()
+    return {r["key"]: r["value"] for r in rows}
 
-        CREATE TABLE IF NOT EXISTS journal_entries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            entry_no TEXT UNIQUE NOT NULL,
-            entry_type TEXT NOT NULL, -- journal, stock_in, stock_out, exchange
-            description TEXT NOT NULL,
-            entry_date TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
+def check_trial_status():
+    s = get_settings_dict()
+    conn = get_db()
+    count = conn.execute("SELECT COUNT(*) AS c FROM vouchers_invoices").fetchone()["c"]
+    conn.close()
+    is_act = s.get("is_activated") == "1"
+    locked = (not is_act) and (count >= TRIAL_LIMIT)
+    return {
+        "is_activated": is_act,
+        "used_operations": count,
+        "trial_limit": TRIAL_LIMIT,
+        "remaining": max(0, TRIAL_LIMIT - count),
+        "locked": locked,
+        "start_date": s.get("start_date"),
+        "expiry_date": s.get("expiry_date"),
+        "annual_fee": s.get("annual_fee", "50 SAR"),
+        "activation_phones": ACTIVATION_PHONES,
+    }
 
-        CREATE TABLE IF NOT EXISTS journal_lines (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            entry_id INTEGER NOT NULL,
-            account_code TEXT NOT NULL,
-            debit REAL DEFAULT 0.0,
-            credit REAL DEFAULT 0.0,
-            currency TEXT DEFAULT 'YER',
-            amount_foreign REAL DEFAULT 0.0,
-            memo TEXT DEFAULT '',
-            FOREIGN KEY(entry_id) REFERENCES journal_entries(id) ON DELETE CASCADE
-        );
+def generate_account_number(branch_type: str) -> str:
+    prefixes = {
+        "اصول ثابتة": "110",
+        "الصناديق": "121",
+        "البنوك": "122",
+        "العملاء": "123",
+        "اخرى": "124",
+        "المخزون": "125",
+        "رأس المال": "211",
+        "الارباح والخسائر": "212",
+        "المسحوبات": "213",
+        "المساهمين": "214",
+        "الموردون": "221",
+        "دائنة اخرى": "222",
+        "التزامات ثابتة": "231",
+        "تكاليف إنتاج": "311",
+        "مردودات مبيعات": "312",
+        "الخصم المسموح به": "313",
+        "تسوية المخزون": "314",
+        "الاصناف التالفة": "315",
+        "تكلفة المبيعات": "316",
+        "مصاريف النشاط": "321",
+        "مصاريف عمومية وادارية": "322",
+        "مصاريف اخرى": "323",
+        "المبيعات": "411",
+        "مردودات مشتريات": "412",
+        "الخصم المكتسب": "413",
+        "فوارق بيع وشراء العملات": "421",
+    }
+    pref = prefixes.get(branch_type, "199")
+    conn = get_db()
+    row = conn.execute("SELECT COUNT(*) AS c FROM accounts WHERE account_number LIKE ?", (f"{pref}%",)).fetchone()
+    conn.close()
+    seq = (row["c"] or 0) + 1
+    return f"{pref}{seq:06d}"  # 9-digit pure numeric account number
 
-        CREATE TABLE IF NOT EXISTS operations_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            op_category TEXT NOT NULL,
-            op_ref TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-        """)
-        self.conn.commit()
+@app.route("/")
+def serve_index():
+    return send_from_directory("static", "index.html")
 
-    def seed_defaults(self):
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        defaults = {
-            "company_name": "شبكة قـويــره نت - قـويــره سوفت",
-            "company_subtitle": "عدن - خور مكسر / العريش / غازي علوان",
-            "company_phones": "735162242 | 734301802 | 782834242",
-            "master_password": MASTER_PASSWORD,
-            "activated": "0",
-            "activation_phone": "",
-            "activation_code": "",
-            "gdrive_folder": "QwairahSoft_Backups",
-            "gdrive_auto_backup": "0",
-            "theme_accent": "green-gold",
-        }
-        cur = self.conn.cursor()
-        for k, v in defaults.items():
-            cur.execute("INSERT OR IGNORE INTO system_meta (key, value) VALUES (?, ?)", (k, v))
+@app.route("/api/settings", methods=["GET", "POST"])
+def api_settings():
+    if request.method == "GET":
+        data = get_settings_dict()
+        data["_license"] = check_trial_status()
+        return jsonify(data)
+    payload = request.json or {}
+    conn = get_db()
+    for k, v in payload.items():
+        if not k.startswith("_"):
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)", (k, str(v)))
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "ok", "settings": get_settings_dict()})
 
-        default_currencies = [
-            ("YER", "ريال يمني", "ر.ي", 1.0, 1),
-            ("SAR", "ريال سعودي", "ر.س", 430.0, 0),
-            ("USD", "دولار أمريكي", "$", 1620.0, 0),
-        ]
-        for code, name_ar, symbol, rate, is_base in default_currencies:
-            cur.execute(
-                "INSERT OR IGNORE INTO currencies (code, name_ar, symbol, rate_to_base, is_base) VALUES (?, ?, ?, ?, ?)",
-                (code, name_ar, symbol, rate, is_base),
-            )
+@app.route("/api/activate", methods=["POST"])
+def api_activate():
+    data = request.json or {}
+    code = (data.get("code") or "").strip().upper()
+    phone = (data.get("phone") or "").strip()
+    valid_codes = {compute_activation_code(p) for p in ACTIVATION_PHONES}
+    if phone:
+        valid_codes.add(compute_activation_code(phone))
+    if code in valid_codes:
+        conn = get_db()
+        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('is_activated', '1')")
+        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('activation_code', ?)", (code,))
+        conn.commit()
+        conn.close()
+        return jsonify({"status": "ok", "message": "تم تفعيل قـويــره سوفت بنجاح"})
+    return jsonify({"status": "error", "message": "كود التفعيل غير صحيح"}), 400
 
-        for code, name, acc_type, parent_code, is_system in MANDATORY_ACCOUNTS:
-            cur.execute(
-                """
-                INSERT OR IGNORE INTO accounts
-                (code, name, acc_type, parent_code, is_system, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (code, name, acc_type, parent_code, is_system, now),
-            )
-
-        sample_items = [
-            ("ITM-100", "كرت نت 100 ريال", "كروت إنترنت", "كرت", 85.0, 100.0, 500.0, "YER"),
-            ("ITM-500", "كرت نت 500 ريال", "كروت إنترنت", "كرت", 425.0, 500.0, 300.0, "YER"),
-            ("ITM-1000", "كرت نت 1000 ريال", "كروت إنترنت", "كرت", 850.0, 1000.0, 200.0, "YER"),
-            ("ITM-AP", "راوتر / نقطة وصول خارجية", "أجهزة ومعدات", "حبة", 45000.0, 52000.0, 10.0, "YER"),
-        ]
-        for code, name, cat, unit, cost_p, sale_p, qty, curr in sample_items:
-            cur.execute(
-                """
-                INSERT OR IGNORE INTO items
-                (code, name, category, unit, cost_price, sale_price, stock_qty, currency, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (code, name, cat, unit, cost_p, sale_p, qty, curr, now),
-            )
-
-        self.conn.commit()
-
-    def get_meta(self, key: str, default: str = "") -> str:
-        row = self.conn.execute("SELECT value FROM system_meta WHERE key = ?", (key,)).fetchone()
-        return row["value"] if row else default
-
-    def set_meta(self, key: str, value: str):
-        self.conn.execute(
-            "INSERT INTO system_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (key, str(value)),
-        )
-        self.conn.commit()
-
-    def operation_count(self) -> int:
-        row = self.conn.execute("SELECT COUNT(*) AS cnt FROM operations_log").fetchone()
-        return int(row["cnt"]) if row else 0
-
-    def is_activated(self) -> bool:
-        return self.get_meta("activated", "0") == "1"
-
-    def check_operation_quota(self):
-        used = self.operation_count()
-        if not self.is_activated() and used >= FREE_OPERATION_LIMIT:
-            raise PermissionError(
-                f"تم استنفاد حد النسخة التجريبية ({FREE_OPERATION_LIMIT} عملية). يرجى تفعيل النظام عبر الأرقام المعتمدة: 735162242 / 734301802 / 782834242"
-            )
-
-    def log_operation(self, category: str, ref: str, summary: str):
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        self.conn.execute(
-            "INSERT INTO operations_log (op_category, op_ref, summary, created_at) VALUES (?, ?, ?, ?)",
-            (category, ref, summary, now),
-        )
-        self.conn.commit()
-
-    def activate_system(self, phone: str, code: str) -> dict:
-        clean_phone = "".join(ch for ch in str(phone) if ch.isdigit())
-        if clean_phone not in ACTIVATION_PHONES:
-            return {"ok": False, "message": "رقم الهاتف غير معتمد للتفعيل."}
-        expected = generate_activation_code(clean_phone)
-        if code.strip().upper() != expected and code.strip() != MASTER_PASSWORD:
-            return {"ok": False, "message": f"رمز التفعيل غير صحيح. الرمز المولد لهذا الرقم هو: {expected}"}
-        self.set_meta("activated", "1")
-        self.set_meta("activation_phone", clean_phone)
-        self.set_meta("activation_code", code.strip().upper())
-        return {"ok": True, "message": "تم تفعيل نظام قـويــره سوفت بنجاح بكامل الصلاحيات!"}
-
-    def add_journal_entry(self, entry_type: str, description: str, lines: list, entry_date: str = None) -> str:
-        now = datetime.datetime.now()
-        if not entry_date:
-            entry_date = now.strftime("%Y-%m-%d")
-        stamp = now.strftime("%Y%m%d%H%M%S%f")[-10:]
-        entry_no = f"JV-{stamp}"
-        cur = self.conn.cursor()
-        cur.execute(
-            "INSERT INTO journal_entries (entry_no, entry_type, description, entry_date, created_at) VALUES (?, ?, ?, ?, ?)",
-            (entry_no, entry_type, description, entry_date, now.strftime("%Y-%m-%d %H:%M:%S")),
-        )
-        entry_id = cur.lastrowid
-        for line in lines:
-            cur.execute(
-                """
-                INSERT INTO journal_lines
-                (entry_id, account_code, debit, credit, currency, amount_foreign, memo)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    entry_id,
-                    line["account_code"],
-                    float(line.get("debit", 0.0)),
-                    float(line.get("credit", 0.0)),
-                    line.get("currency", "YER"),
-                    float(line.get("amount_foreign", 0.0)),
-                    line.get("memo", description),
-                ),
-            )
-        self.conn.commit()
-        return entry_no
-
-    def create_invoice(self, data: dict) -> dict:
-        self.check_operation_quota()
-        inv_type = data.get("inv_type", "sale")
-        party_code = data.get("party_account_code", "1121")
-        payment_method = data.get("payment_method", "cash")
-        currency = data.get("currency", "YER")
-        rate = float(data.get("exchange_rate", 1.0) or 1.0)
-        discount = float(data.get("discount", 0.0) or 0.0)
-        notes = data.get("notes", "")
-        inv_date = data.get("inv_date") or datetime.datetime.now().strftime("%Y-%m-%d")
-        items_list = data.get("items", [])
-
-        subtotal = 0.0
-        for it in items_list:
-            qty = float(it.get("qty", 0.0))
-            price = float(it.get("unit_price", 0.0))
-            subtotal += qty * price
-
-        total_foreign = max(0.0, subtotal - discount)
-        total_base = total_foreign * (rate if currency != "YER" else 1.0)
-
-        stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")[-8:]
-        prefix_map = {
-            "sale": "INV-S",
-            "purchase": "INV-P",
-            "sale_return": "INV-SR",
-            "purchase_return": "INV-PR",
-        }
-        inv_no = f"{prefix_map.get(inv_type, 'INV')}-{stamp}"
-        now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        cur = self.conn.cursor()
-        cur.execute(
-            """
-            INSERT INTO invoices
-            (inv_type, inv_no, party_account_code, payment_method, currency, exchange_rate, subtotal, discount, total, notes, inv_date, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (inv_type, inv_no, party_code, payment_method, currency, rate, subtotal, discount, total_foreign, notes, inv_date, now_str),
-        )
-        inv_id = cur.lastrowid
-
-        for it in items_list:
-            code = it.get("item_code", "ITM-100")
-            name = it.get("item_name", "صنف")
-            qty = float(it.get("qty", 1.0))
-            price = float(it.get("unit_price", 0.0))
-            line_total = qty * price
-            cur.execute(
-                "INSERT INTO invoice_items (invoice_id, item_code, item_name, qty, unit_price, line_total) VALUES (?, ?, ?, ?, ?, ?)",
-                (inv_id, code, name, qty, price, line_total),
-            )
-            if inv_type in ("sale", "purchase_return"):
-                cur.execute("UPDATE items SET stock_qty = stock_qty - ? WHERE code = ?", (qty, code))
-            elif inv_type in ("purchase", "sale_return"):
-                cur.execute("UPDATE items SET stock_qty = stock_qty + ? WHERE code = ?", (qty, code))
-
-        # توليد القيد المحاسبي التلقائي
-        cash_acc = "1112" if payment_method == "bank" else "1111"
-        if inv_type == "sale":
-            debit_acc = party_code if payment_method == "credit" else cash_acc
-            lines = [
-                {"account_code": debit_acc, "debit": total_base, "credit": 0.0, "currency": currency, "amount_foreign": total_foreign, "memo": f"فاتورة مبيعات {inv_no}"},
-                {"account_code": "41", "debit": 0.0, "credit": total_base, "currency": currency, "amount_foreign": total_foreign, "memo": f"إيراد فاتورة {inv_no}"},
-            ]
-        elif inv_type == "purchase":
-            credit_acc = party_code if payment_method == "credit" else cash_acc
-            lines = [
-                {"account_code": "1131", "debit": total_base, "credit": 0.0, "currency": currency, "amount_foreign": total_foreign, "memo": f"مشتريات فاتورة {inv_no}"},
-                {"account_code": credit_acc, "debit": 0.0, "credit": total_base, "currency": currency, "amount_foreign": total_foreign, "memo": f"سداد/التزام فاتورة {inv_no}"},
-            ]
-        elif inv_type == "sale_return":
-            credit_acc = party_code if payment_method == "credit" else cash_acc
-            lines = [
-                {"account_code": "41", "debit": total_base, "credit": 0.0, "currency": currency, "amount_foreign": total_foreign, "memo": f"مردود مبيعات {inv_no}"},
-                {"account_code": credit_acc, "debit": 0.0, "credit": total_base, "currency": currency, "amount_foreign": total_foreign, "memo": f"تسوية مردود {inv_no}"},
-            ]
+@app.route("/api/categories", methods=["GET", "POST"])
+def api_categories():
+    conn = get_db()
+    if request.method == "GET":
+        kind = request.args.get("kind")
+        if kind:
+            rows = conn.execute("SELECT * FROM categories WHERE kind = ? ORDER BY id", (kind,)).fetchall()
         else:
-            debit_acc = party_code if payment_method == "credit" else cash_acc
-            lines = [
-                {"account_code": debit_acc, "debit": total_base, "credit": 0.0, "currency": currency, "amount_foreign": total_foreign, "memo": f"تسوية مردود مشتريات {inv_no}"},
-                {"account_code": "1131", "debit": 0.0, "credit": total_base, "currency": currency, "amount_foreign": total_foreign, "memo": f"مردود مشتريات {inv_no}"},
-            ]
+            rows = conn.execute("SELECT * FROM categories ORDER BY id").fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
+    data = request.json or {}
+    kind = data.get("kind", "unit")
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"status": "error", "message": "الاسم مطلوب"}), 400
+    try:
+        conn.execute("INSERT INTO categories(kind, name) VALUES(?, ?)", (kind, name))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.close()
+        return jsonify({"status": "error", "message": "هذا الاسم موجود مسبقاً"}), 400
+    conn.close()
+    return jsonify({"status": "ok"})
 
-        jv_no = self.add_journal_entry(f"invoice_{inv_type}", f"{inv_no} - {notes}".strip(" -"), lines, inv_date)
-        self.conn.commit()
-        self.log_operation("invoice", inv_no, f"{inv_type} بقيمة {total_foreign} {currency}")
-        return {"ok": True, "inv_no": inv_no, "journal_no": jv_no, "total": total_foreign, "total_base": total_base}
-
-    def create_voucher(self, data: dict) -> dict:
-        self.check_operation_quota()
-        v_type = data.get("voucher_type", "receipt") # receipt (قبض), payment (صرف)
-        acc_code = data.get("account_code", "1121")
-        cash_acc = data.get("cash_account_code", "1111")
-        amount = float(data.get("amount", 0.0))
-        currency = data.get("currency", "YER")
-        rate = float(data.get("exchange_rate", 1.0) or 1.0)
-        ref_no = data.get("reference_no", "")
-        notes = data.get("notes", "")
-        v_date = data.get("voucher_date") or datetime.datetime.now().strftime("%Y-%m-%d")
-
-        amount_base = amount * (rate if currency != "YER" else 1.0)
-        stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")[-8:]
-        prefix = "RCV" if v_type == "receipt" else "PAY"
-        v_no = f"{prefix}-{stamp}"
-        now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        self.conn.execute(
-            """
-            INSERT INTO vouchers
-            (voucher_type, voucher_no, account_code, cash_account_code, amount, currency, exchange_rate, reference_no, notes, voucher_date, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (v_type, v_no, acc_code, cash_acc, amount, currency, rate, ref_no, notes, v_date, now_str),
-        )
-
-        if v_type == "receipt":
-            lines = [
-                {"account_code": cash_acc, "debit": amount_base, "credit": 0.0, "currency": currency, "amount_foreign": amount, "memo": f"سند قبض {v_no}"},
-                {"account_code": acc_code, "debit": 0.0, "credit": amount_base, "currency": currency, "amount_foreign": amount, "memo": f"تحصيل سند {v_no}"},
-            ]
-        else:
-            lines = [
-                {"account_code": acc_code, "debit": amount_base, "credit": 0.0, "currency": currency, "amount_foreign": amount, "memo": f"سند صرف {v_no}"},
-                {"account_code": cash_acc, "debit": 0.0, "credit": amount_base, "currency": currency, "amount_foreign": amount, "memo": f"صرف نقدي {v_no}"},
-            ]
-
-        jv_no = self.add_journal_entry(f"voucher_{v_type}", f"{v_no} - {notes}".strip(" -"), lines, v_date)
-        self.conn.commit()
-        self.log_operation("voucher", v_no, f"{v_type} بمبلغ {amount} {currency}")
-        return {"ok": True, "voucher_no": v_no, "journal_no": jv_no, "amount_base": amount_base}
-
-    def create_exchange(self, data: dict) -> dict:
-        self.check_operation_quota()
-        from_curr = data.get("from_currency", "SAR")
-        to_curr = data.get("to_currency", "YER")
-        amount = float(data.get("amount", 0.0))
-        rate = float(data.get("rate", 430.0))
-        cash_acc = data.get("cash_account_code", "1111")
-        notes = data.get("notes", f"مصارفة {amount} {from_curr} إلى {to_curr}")
-        ex_date = data.get("ex_date") or datetime.datetime.now().strftime("%Y-%m-%d")
-
-        if from_curr == "YER" and to_curr != "YER":
-            base_val = amount
-            converted = amount / rate if rate else 0.0
-        elif from_curr != "YER" and to_curr == "YER":
-            base_val = amount * rate
-            converted = base_val
-        else:
-            base_val = amount * rate
-            converted = amount
-
-        lines = [
-            {"account_code": cash_acc, "debit": base_val, "credit": 0.0, "currency": to_curr, "amount_foreign": converted, "memo": f"شراء {to_curr} - {notes}"},
-            {"account_code": cash_acc, "debit": 0.0, "credit": base_val, "currency": from_curr, "amount_foreign": amount, "memo": f"بيع {from_curr} - {notes}"},
-        ]
-        jv_no = self.add_journal_entry("exchange", notes, lines, ex_date)
-        self.log_operation("exchange", jv_no, notes)
-        return {"ok": True, "journal_no": jv_no, "converted": round(converted, 2), "base_value": round(base_val, 2)}
-
-    def get_account_balances(self) -> list:
-        accounts = self.conn.execute("SELECT * FROM accounts ORDER BY code ASC").fetchall()
-        result = []
-        for acc in accounts:
-            code = acc["code"]
-            row = self.conn.execute(
-                """
-                SELECT
-                    COALESCE(SUM(debit), 0.0) AS total_debit,
-                    COALESCE(SUM(credit), 0.0) AS total_credit
-                FROM journal_lines
-                WHERE account_code = ?
-                """,
-                (code,),
-            ).fetchone()
-            debit = float(row["total_debit"]) + (float(acc["opening_balance"]) if acc["acc_type"] in ("أصل", "مصروف") else 0.0)
-            credit = float(row["total_credit"]) + (float(acc["opening_balance"]) if acc["acc_type"] in ("خصم", "حقوق ملكية", "إيراد") else 0.0)
-            balance = (debit - credit) if acc["acc_type"] in ("أصل", "مصروف") else (credit - debit)
-            result.append({
-                "id": acc["id"],
-                "code": code,
-                "name": acc["name"],
-                "acc_type": acc["acc_type"],
-                "parent_code": acc["parent_code"],
-                "is_system": acc["is_system"],
-                "phone": acc["phone"],
-                "address": acc["address"],
-                "opening_balance": acc["opening_balance"],
-                "debit": round(debit, 2),
-                "credit": round(credit, 2),
-                "balance": round(balance, 2),
-            })
-        return result
-
-    def export_backup_db(self, destination_path: str = None) -> str:
-        storage = get_storage_dir()
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_path = Path(destination_path) if destination_path else (storage / f"qwairah_soft_backup_{stamp}.db")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn.commit()
-        shutil.copy2(str(self.db_path), str(out_path))
-        return str(out_path)
-
-    def import_backup_db(self, source_path: str) -> dict:
-        src = Path(source_path)
-        if not src.exists():
-            return {"ok": False, "message": "ملف النسخة الاحتياطية غير موجود."}
-        test_conn = sqlite3.connect(str(src))
-        tables = {r[0] for r in test_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-        test_conn.close()
-        if not {"accounts", "journal_entries", "journal_lines"}.intersection(tables):
-            return {"ok": False, "message": "الملف المختار ليس قاعدة بيانات محاسبية صالحة (.db)."}
-        self.conn.close()
-        shutil.copy2(str(src), str(self.db_path))
-        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.init_schema()
-        self.seed_defaults()
-        return {"ok": True, "message": "تم استيراد قاعدة البيانات (.db) ودمج/تحديث الحسابات بنجاح."}
-
-
-class QwairahBackendBridge:
-    def __init__(self, db: QwairahDatabase):
-        self.db = db
-
-    def handle_command(self, payload_json: str) -> str:
+@app.route("/api/currencies", methods=["GET", "POST"])
+def api_currencies():
+    conn = get_db()
+    if request.method == "GET":
+        rows = conn.execute("SELECT * FROM currencies ORDER BY is_official DESC, id ASC").fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
+    data = request.json or {}
+    cid = data.get("id")
+    code = (data.get("code") or "").strip().upper()
+    name = (data.get("name") or "").strip()
+    symbol = (data.get("symbol") or code).strip()
+    rate = float(data.get("rate") or 1.0)
+    if cid:
+        conn.execute("UPDATE currencies SET name=?, symbol=?, rate=? WHERE id=?", (name, symbol, rate, cid))
+    else:
+        if not code or not name:
+            return jsonify({"status": "error", "message": "رمز العملة واسمها مطلوبان"}), 400
         try:
-            req = json.loads(payload_json)
-            action = req.get("action", "")
-            data = req.get("data", {})
+            conn.execute("INSERT INTO currencies(code, name, symbol, rate, is_official) VALUES(?, ?, ?, ?, 0)", (code, name, symbol, rate))
+        except sqlite3.IntegrityError:
+            conn.close()
+            return jsonify({"status": "error", "message": "العملة موجودة مسبقاً"}), 400
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "ok"})
 
-            if action == "get_dashboard":
-                balances = self.db.get_account_balances()
-                items = [dict(r) for r in self.db.conn.execute("SELECT * FROM items ORDER BY id DESC").fetchall()]
-                currencies = [dict(r) for r in self.db.conn.execute("SELECT * FROM currencies").fetchall()]
-                invoices = [dict(r) for r in self.db.conn.execute("SELECT * FROM invoices ORDER BY id DESC LIMIT 100").fetchall()]
-                vouchers = [dict(r) for r in self.db.conn.execute("SELECT * FROM vouchers ORDER BY id DESC LIMIT 100").fetchall()]
-                entries = [dict(r) for r in self.db.conn.execute("SELECT * FROM journal_entries ORDER BY id DESC LIMIT 100").fetchall()]
-                lines = [dict(r) for r in self.db.conn.execute("SELECT * FROM journal_lines ORDER BY id DESC LIMIT 300").fetchall()]
-                used_ops = self.db.operation_count()
-                return json.dumps({
-                    "ok": True,
-                    "meta": {
-                        "company_name": self.db.get_meta("company_name"),
-                        "company_subtitle": self.db.get_meta("company_subtitle"),
-                        "company_phones": self.db.get_meta("company_phones"),
-                        "activated": self.db.is_activated(),
-                        "activation_phone": self.db.get_meta("activation_phone"),
-                        "used_ops": used_ops,
-                        "free_limit": FREE_OPERATION_LIMIT,
-                        "remaining_ops": max(0, FREE_OPERATION_LIMIT - used_ops),
-                        "gdrive_folder": self.db.get_meta("gdrive_folder"),
-                        "gdrive_auto_backup": self.db.get_meta("gdrive_auto_backup"),
-                        "db_path": str(self.db.db_path),
-                    },
-                    "accounts": balances,
-                    "items": items,
-                    "currencies": currencies,
-                    "invoices": invoices,
-                    "vouchers": vouchers,
-                    "entries": entries,
-                    "lines": lines,
-                }, ensure_ascii=False)
+@app.route("/api/warehouses", methods=["GET", "POST"])
+def api_warehouses():
+    conn = get_db()
+    if request.method == "GET":
+        rows = conn.execute("SELECT * FROM warehouses ORDER BY id").fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
+    data = request.json or {}
+    name = (data.get("name") or "").strip()
+    loc = (data.get("location") or "").strip()
+    if not name:
+        return jsonify({"status": "error", "message": "اسم المخزن مطلوب"}), 400
+    try:
+        conn.execute("INSERT INTO warehouses(name, location, is_default) VALUES(?, ?, 0)", (name, loc))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.close()
+        return jsonify({"status": "error", "message": "المخزن موجود مسبقاً"}), 400
+    conn.close()
+    return jsonify({"status": "ok"})
 
-            elif action == "add_account":
-                self.db.check_operation_quota()
-                now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                code = str(data.get("code", "")).strip()
-                name = str(data.get("name", "")).strip()
-                acc_type = str(data.get("acc_type", "أصل")).strip()
-                parent_code = str(data.get("parent_code", "112")).strip()
-                phone = str(data.get("phone", "")).strip()
-                address = str(data.get("address", "")).strip()
-                opening = float(data.get("opening_balance", 0.0) or 0.0)
-                if not code or not name:
-                    return json.dumps({"ok": False, "message": "يرجى إدخال رمز واسم الحساب."}, ensure_ascii=False)
-                self.db.conn.execute(
-                    """
-                    INSERT INTO accounts (code, name, acc_type, parent_code, is_system, phone, address, opening_balance, created_at)
-                    VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
-                    """,
-                    (code, name, acc_type, parent_code, phone, address, opening, now),
-                )
-                self.db.conn.commit()
-                self.db.log_operation("account", code, f"إضافة حساب {name}")
-                return json.dumps({"ok": True, "message": "تمت إضافة الحساب بنجاح."}, ensure_ascii=False)
+@app.route("/api/accounts", methods=["GET", "POST"])
+def api_accounts():
+    conn = get_db()
+    if request.method == "GET":
+        branch = request.args.get("branch_type")
+        q = (request.args.get("q") or "").strip()
+        sql = """
+            SELECT a.*,
+                   COALESCE(SUM(l.debit - l.credit), 0) AS balance,
+                   COALESCE(SUM(l.debit_base - l.credit_base), 0) AS balance_base
+            FROM accounts a
+            LEFT JOIN ledger_entries l ON l.account_id = a.id
+            WHERE 1=1
+        """
+        params = []
+        if branch:
+            sql += " AND a.branch_type = ?"
+            params.append(branch)
+        if q:
+            sql += " AND (a.name LIKE ? OR a.account_number LIKE ? OR a.phone LIKE ?)"
+            params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
+        sql += " GROUP BY a.id ORDER BY a.id DESC"
+        rows = conn.execute(sql, params).fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
 
-            elif action == "add_item":
-                self.db.check_operation_quota()
-                now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                self.db.conn.execute(
-                    """
-                    INSERT INTO items (code, name, category, unit, cost_price, sale_price, stock_qty, currency, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        data.get("code", f"ITM-{now[-6:]}"),
-                        data.get("name", "صنف جديد"),
-                        data.get("category", "عام"),
-                        data.get("unit", "حبة"),
-                        float(data.get("cost_price", 0.0) or 0.0),
-                        float(data.get("sale_price", 0.0) or 0.0),
-                        float(data.get("stock_qty", 0.0) or 0.0),
-                        data.get("currency", "YER"),
-                        now,
-                    ),
-                )
-                self.db.conn.commit()
-                self.db.log_operation("item", data.get("code", "ITM"), f"إضافة صنف {data.get('name')}")
-                return json.dumps({"ok": True, "message": "تم حفظ الصنف في المخزون."}, ensure_ascii=False)
+    data = request.json or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"status": "error", "message": "اسم الحساب مطلوب"}), 400
+    main_type = data.get("main_type", "الاصول")
+    sub_type = data.get("sub_type", "اصول متداولة")
+    branch_type = data.get("branch_type", "العملاء")
+    acc_num = (data.get("account_number") or "").strip() or generate_account_number(branch_type)
+    try:
+        cur = conn.execute("""
+            INSERT INTO accounts(account_number, name, main_type, sub_type, branch_type, currency_code,
+                                 phone, address, relatives, credit_limit, notify_whatsapp, notify_sms, notify_telegram, created_at)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            acc_num, name, main_type, sub_type, branch_type,
+            data.get("currency_code", "YER"),
+            data.get("phone", ""),
+            data.get("address", ""),
+            data.get("relatives", ""),
+            float(data.get("credit_limit") or 0),
+            1 if data.get("notify_whatsapp", True) else 0,
+            1 if data.get("notify_sms", False) else 0,
+            1 if data.get("notify_telegram", False) else 0,
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ))
+        conn.commit()
+        new_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        conn.close()
+        return jsonify({"status": "error", "message": "يوجد حساب بنفس الاسم أو الرقم مسبقاً — يمنع التكرار"}), 400
+    conn.close()
+    return jsonify({"status": "ok", "id": new_id, "account_number": acc_num})
 
-            elif action == "create_invoice":
-                res = self.db.create_invoice(data)
-                return json.dumps(res, ensure_ascii=False)
+@app.route("/api/items", methods=["GET", "POST"])
+def api_items():
+    conn = get_db()
+    if request.method == "GET":
+        rows = conn.execute("SELECT * FROM items ORDER BY id DESC").fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
+    data = request.json or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"status": "error", "message": "اسم الصنف مطلوب"}), 400
+    try:
+        cur = conn.execute("""
+            INSERT INTO items(name, group_name, unit_name, buy_price, sell_price, stock_qty, warehouse_id)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
+        """, (
+            name,
+            data.get("group_name", "عام"),
+            data.get("unit_name", "قطعة"),
+            float(data.get("buy_price") or 0),
+            float(data.get("sell_price") or 0),
+            float(data.get("stock_qty") or 0),
+            int(data.get("warehouse_id") or 1)
+        ))
+        conn.commit()
+        new_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        conn.close()
+        return jsonify({"status": "error", "message": "يوجد صنف بنفس الاسم مسبقاً — يمنع التكرار"}), 400
+    conn.close()
+    return jsonify({"status": "ok", "id": new_id})
 
-            elif action == "create_voucher":
-                res = self.db.create_voucher(data)
-                return json.dumps(res, ensure_ascii=False)
+@app.route("/api/next-doc-no", methods=["GET"])
+def api_next_doc_no():
+    doc_type = request.args.get("doc_type", "sale")
+    conn = get_db()
+    row = conn.execute("SELECT COALESCE(MAX(doc_no), 0) + 1 AS nxt FROM vouchers_invoices WHERE doc_type = ?", (doc_type,)).fetchone()
+    conn.close()
+    return jsonify({"next_no": row["nxt"]})
 
-            elif action == "create_exchange":
-                res = self.db.create_exchange(data)
-                return json.dumps(res, ensure_ascii=False)
+@app.route("/api/documents", methods=["GET", "POST"])
+def api_documents():
+    conn = get_db()
+    if request.method == "GET":
+        doc_type = request.args.get("doc_type")
+        acc_id = request.args.get("account_id")
+        sql = """
+            SELECT d.*, a.name AS account_name, a.phone AS account_phone, c.name AS counter_name
+            FROM vouchers_invoices d
+            LEFT JOIN accounts a ON a.id = d.account_id
+            LEFT JOIN accounts c ON c.id = d.counter_account_id
+            WHERE 1=1
+        """
+        params = []
+        if doc_type:
+            sql += " AND d.doc_type = ?"
+            params.append(doc_type)
+        if acc_id:
+            sql += " AND (d.account_id = ? OR d.counter_account_id = ?)"
+            params.extend([acc_id, acc_id])
+        sql += " ORDER BY d.id DESC"
+        rows = conn.execute(sql, params).fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
 
-            elif action == "create_journal":
-                self.db.check_operation_quota()
-                lines = data.get("lines", [])
-                total_d = sum(float(x.get("debit", 0.0)) for x in lines)
-                total_c = sum(float(x.get("credit", 0.0)) for x in lines)
-                if round(total_d, 2) != round(total_c, 2) or total_d <= 0:
-                    return json.dumps({"ok": False, "message": "يجب أن يكون القيد متوازناً (المدين = الدائن) وأكبر من صفر."}, ensure_ascii=False)
-                jv_no = self.db.add_journal_entry("journal", data.get("description", "قيد محاسبي"), lines, data.get("entry_date"))
-                self.db.log_operation("journal", jv_no, data.get("description", "قيد محاسبي"))
-                return json.dumps({"ok": True, "journal_no": jv_no, "message": f"تم ترحيل القيد {jv_no} بنجاح."}, ensure_ascii=False)
+    lic = check_trial_status()
+    if lic["locked"]:
+        conn.close()
+        return jsonify({"status": "locked", "message": "وصلت للحد التجريبي (100 عملية). يرجى تفعيل النظام عبر أرقام الدعم.", "license": lic}), 403
 
-            elif action == "update_currency":
-                self.db.conn.execute(
-                    "UPDATE currencies SET rate_to_base = ? WHERE code = ?",
-                    (float(data.get("rate_to_base", 1.0)), data.get("code", "YER")),
-                )
-                self.db.conn.commit()
-                return json.dumps({"ok": True, "message": "تم تحديث سعر الصرف."}, ensure_ascii=False)
+    data = request.json or {}
+    doc_type = data.get("doc_type", "sale")
+    doc_no = int(data.get("doc_no") or 1)
+    pay_mode = data.get("pay_mode", "آجل")
+    is_return = 1 if data.get("is_return") else 0
+    warehouse_id = int(data.get("warehouse_id") or 1)
+    account_id = data.get("account_id")
+    counter_account_id = data.get("counter_account_id")
+    currency_code = data.get("currency_code", "YER")
+    exchange_rate = float(data.get("exchange_rate") or 1.0)
+    to_currency_code = data.get("to_currency_code") or currency_code
+    to_exchange_rate = float(data.get("to_exchange_rate") or exchange_rate)
+    discount = float(data.get("discount") or 0)
+    extra_fees = float(data.get("extra_fees") or 0)
+    paid_amount = float(data.get("paid_amount") or 0)
+    doc_date = data.get("doc_date") or datetime.now().strftime("%Y-%m-%d %H:%M")
+    statement = data.get("statement", "")
+    notes = data.get("notes", "")
+    lines = data.get("lines") or []
 
-            elif action == "save_settings":
-                for k, v in data.items():
-                    self.db.set_meta(k, v)
-                return json.dumps({"ok": True, "message": "تم حفظ الإعدادات بنجاح."}, ensure_ascii=False)
+    subtotal = sum(float(l.get("qty", 1)) * float(l.get("price", 0)) for l in lines) if lines else float(data.get("total") or 0)
+    total = max(0.0, subtotal - discount + extra_fees)
 
-            elif action == "activate":
-                res = self.db.activate_system(data.get("phone", ""), data.get("code", ""))
-                return json.dumps(res, ensure_ascii=False)
+    cur = conn.execute("""
+        INSERT INTO vouchers_invoices(doc_no, doc_type, pay_mode, is_return, warehouse_id, account_id, counter_account_id,
+                                      currency_code, exchange_rate, to_currency_code, to_exchange_rate,
+                                      subtotal, discount, extra_fees, total, paid_amount, doc_date, statement, notes, created_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        doc_no, doc_type, pay_mode, is_return, warehouse_id, account_id, counter_account_id,
+        currency_code, exchange_rate, to_currency_code, to_exchange_rate,
+        subtotal, discount, extra_fees, total, paid_amount, doc_date, statement, notes,
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ))
+    doc_id = cur.lastrowid
 
-            elif action == "export_db":
-                path = self.db.export_backup_db(data.get("dest_path"))
-                return json.dumps({"ok": True, "path": path, "message": f"تم تصدير النسخة الاحتياطية: {path}"}, ensure_ascii=False)
+    for l in lines:
+        item_name = l.get("item_name", "")
+        qty = float(l.get("qty") or 1)
+        price = float(l.get("price") or 0)
+        ltotal = qty * price
+        item_id = l.get("item_id")
+        conn.execute("INSERT INTO voucher_lines(doc_id, item_id, item_name, qty, price, total) VALUES(?, ?, ?, ?, ?, ?)",
+                     (doc_id, item_id, item_name, qty, price, ltotal))
+        if item_id and doc_type != "quote" and doc_type != "po":
+            delta = 0
+            if doc_type in ("sale", "stock_out"):
+                delta = qty if is_return else -qty
+            elif doc_type in ("purchase", "stock_in"):
+                delta = -qty if is_return else qty
+            elif doc_type == "stock_adjust":
+                delta = qty
+            conn.execute("UPDATE items SET stock_qty = stock_qty + ? WHERE id = ?", (delta, item_id))
 
-            elif action == "import_db":
-                res = self.db.import_backup_db(data.get("source_path", ""))
-                return json.dumps(res, ensure_ascii=False)
+    # Double-entry / Account Posting (skip quotes and purchase orders)
+    if doc_type not in ("quote", "po") and total > 0:
+        base_total = total * exchange_rate
+        if doc_type in ("sale", "purchase", "receipt", "payment", "journal", "opening"):
+            if account_id:
+                is_debit = doc_type in ("sale", "payment", "journal", "opening")
+                if is_return:
+                    is_debit = not is_debit
+                conn.execute("""
+                    INSERT INTO ledger_entries(doc_id, account_id, currency_code, exchange_rate, debit, credit, debit_base, credit_base, entry_date, statement)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    doc_id, account_id, currency_code, exchange_rate,
+                    total if is_debit else 0, 0 if is_debit else total,
+                    base_total if is_debit else 0, 0 if is_debit else base_total,
+                    doc_date, statement or doc_type
+                ))
+            if counter_account_id:
+                c_debit = doc_type in ("purchase", "receipt")
+                if is_return:
+                    c_debit = not c_debit
+                conn.execute("""
+                    INSERT INTO ledger_entries(doc_id, account_id, currency_code, exchange_rate, debit, credit, debit_base, credit_base, entry_date, statement)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    doc_id, counter_account_id, currency_code, exchange_rate,
+                    total if c_debit else 0, 0 if c_debit else total,
+                    base_total if c_debit else 0, 0 if c_debit else base_total,
+                    doc_date, statement or doc_type
+                ))
+            # If invoice has paid_amount > 0 on credit/cash, settle paid_amount against counter/default cash
+            if doc_type in ("sale", "purchase") and paid_amount > 0 and account_id:
+                p_base = paid_amount * exchange_rate
+                p_debit = (doc_type == "purchase")
+                conn.execute("""
+                    INSERT INTO ledger_entries(doc_id, account_id, currency_code, exchange_rate, debit, credit, debit_base, credit_base, entry_date, statement)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    doc_id, account_id, currency_code, exchange_rate,
+                    paid_amount if p_debit else 0, 0 if p_debit else paid_amount,
+                    p_base if p_debit else 0, 0 if p_debit else p_base,
+                    doc_date, f"دفعة مسددة على سند #{doc_no}"
+                ))
+        elif doc_type == "fx" and account_id:
+            # Currency exchange posting on selected account
+            converted = total * (exchange_rate / (to_exchange_rate or 1.0))
+            conn.execute("""
+                INSERT INTO ledger_entries(doc_id, account_id, currency_code, exchange_rate, debit, credit, debit_base, credit_base, entry_date, statement)
+                VALUES(?, ?, ?, ?, 0, ?, 0, ?, ?, ?)
+            """, (doc_id, account_id, currency_code, exchange_rate, total, base_total, doc_date, f"مصارفة بيع {currency_code}"))
+            conn.execute("""
+                INSERT INTO ledger_entries(doc_id, account_id, currency_code, exchange_rate, debit, credit, debit_base, credit_base, entry_date, statement)
+                VALUES(?, ?, ?, ?, ?, 0, ?, 0, ?, ?)
+            """, (doc_id, account_id, to_currency_code, to_exchange_rate, converted, converted * to_exchange_rate, doc_date, f"مصارفة شراء {to_currency_code}"))
 
-            else:
-                return json.dumps({"ok": False, "message": f"أمر غير معروف: {action}"}, ensure_ascii=False)
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "ok", "doc_id": doc_id, "total": total, "remaining_due": max(0.0, total - paid_amount)})
 
-        except PermissionError as pe:
-            return json.dumps({"ok": False, "limit_reached": True, "message": str(pe)}, ensure_ascii=False)
-        except Exception as exc:
-            return json.dumps({"ok": False, "message": f"حدث خطأ: {exc}"}, ensure_ascii=False)
+@app.route("/api/reports/<report_name>", methods=["GET"])
+def api_reports(report_name):
+    conn = get_db()
+    if report_name == "trial_balance":
+        rows = conn.execute("""
+            SELECT a.account_number, a.name, a.branch_type, a.currency_code,
+                   COALESCE(SUM(l.debit), 0) AS total_debit,
+                   COALESCE(SUM(l.credit), 0) AS total_credit,
+                   COALESCE(SUM(l.debit - l.credit), 0) AS net_balance
+            FROM accounts a
+            LEFT JOIN ledger_entries l ON l.account_id = a.id
+            GROUP BY a.id
+        """).fetchall()
+    elif report_name == "stock":
+        rows = conn.execute("SELECT * FROM items ORDER BY name").fetchall()
+    elif report_name == "category_totals":
+        rows = conn.execute("""
+            SELECT a.main_type, a.branch_type, l.currency_code,
+                   COALESCE(SUM(l.debit - l.credit), 0) AS total_amount
+            FROM accounts a
+            LEFT JOIN ledger_entries l ON l.account_id = a.id
+            GROUP BY a.main_type, a.branch_type, l.currency_code
+        """).fetchall()
+    else:
+        rows = conn.execute("""
+            SELECT l.*, a.name AS account_name, a.branch_type
+            FROM ledger_entries l
+            LEFT JOIN accounts a ON a.id = l.account_id
+            ORDER BY l.id DESC LIMIT 200
+        """).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
 
+@app.route("/api/backup/export", methods=["GET"])
+def api_backup_export():
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    dest = BACKUP_DIR / f"QWAIRAH_Backup_{stamp}.db"
+    shutil.copy2(DB_PATH, dest)
+    return send_file(dest, as_attachment=True, download_name=dest.name)
 
-if KIVY_AVAILABLE:
-    class QwairahSoftApp(App):
-        def build(self):
-            self.title = f"{APP_NAME} - {APP_EN_NAME}"
-            db_path = get_storage_dir() / DEFAULT_DB_NAME
-            self.db = QwairahDatabase(db_path)
-            self.bridge = QwairahBackendBridge(self.db)
-            layout = BoxLayout()
-            if ANDROID_AVAILABLE:
-                self._launch_android_webview(layout)
-            return layout
-
-        def _launch_android_webview(self, layout):
-            from kivy.clock import Clock
-            WebView = autoclass("android.webkit.WebView")
-            WebViewClient = autoclass("android.webkit.WebViewClient")
-            PythonActivity = autoclass("org.kivy.android.PythonActivity")
-            activity = PythonActivity.mActivity
-
-            def create_wv(dt):
-                wv = WebView(activity)
-                settings = wv.getSettings()
-                settings.setJavaScriptEnabled(True)
-                settings.setDomStorageEnabled(True)
-                settings.setAllowFileAccess(True)
-                wv.setWebViewClient(WebViewClient())
-                html_path = Path(__file__).parent / "static" / "index.html"
-                wv.loadUrl(f"file://{html_path}")
-                activity.setContentView(wv)
-
-            Clock.schedule_once(create_wv, 0.2)
-
+@app.route("/api/backup/restore", methods=["POST"])
+def api_backup_restore():
+    if "file" not in request.files:
+        return jsonify({"status": "error", "message": "يرجى اختيار ملف قاعدة بيانات .db"}), 400
+    f = request.files["file"]
+    if not f.filename.endswith(".db"):
+        return jsonify({"status": "error", "message": "صيغة الملف يجب أن تكون .db"}), 400
+    tmp_path = BACKUP_DIR / "restore_temp.db"
+    f.save(tmp_path)
+    # Validate SQLite header
+    with open(tmp_path, "rb") as fp:
+        header = fp.read(16)
+    if not header.startswith(b"SQLite format 3"):
+        tmp_path.unlink(missing_ok=True)
+        return jsonify({"status": "error", "message": "ملف قاعدة البيانات تالف أو غير صالح"}), 400
+    shutil.copy2(tmp_path, DB_PATH)
+    tmp_path.unlink(missing_ok=True)
+    return jsonify({"status": "ok", "message": "تم استرجاع النسخة الاحتياطية بنجاح"})
 
 if __name__ == "__main__":
-    db_file = get_storage_dir() / DEFAULT_DB_NAME
-    db = QwairahDatabase(db_file)
-    bridge = QwairahBackendBridge(db)
-    if KIVY_AVAILABLE and ANDROID_AVAILABLE:
-        QwairahSoftApp().run()
-    else:
-        print(f"QwairahSoft initialized at: {db_file}")
-        print("Sample activation codes:")
-        for ph in ACTIVATION_PHONES:
-            print(f"  Phone {ph} -> {generate_activation_code(ph)}")
+    print(f"QwairahSoft initialized at: {DB_PATH}")
+    for p in ACTIVATION_PHONES:
+        print(f"  Phone {p} -> {compute_activation_code(p)}")
+    app.run(host="127.0.0.1", port=5050, debug=False)

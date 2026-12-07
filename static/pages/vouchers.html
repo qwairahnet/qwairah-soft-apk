@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سندات القبض والصرف - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title" id="vTitle">📥 سند قبض</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div>
+          <label>نوع السند</label>
+          <select id="doc_type" onchange="syncVTitle()">
+            <option value="receipt">سند قبض</option>
+            <option value="payment">سند صرف</option>
+          </select>
+        </div>
+        <div><label>رقم السند</label><input id="doc_no" type="number" class="en-num" /></div>
+        <div><label>المبلغ</label><input id="total" type="number" class="en-num" /></div>
+        <div><label>الحساب (العميل / المورد)</label><select id="account_id"></select></div>
+        <div><label>الصندوق / البنك المقابل</label><select id="counter_account_id"></select></div>
+        <div><label>العملة</label><select id="currency_code"></select></div>
+        <div><label>التاريخ</label><input id="doc_date" type="datetime-local" class="en-num" /></div>
+        <div style="grid-column: span 2;"><label>البيان</label><input id="statement" placeholder="بيان السند..." /></div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn-gold" onclick="saveVoucher()">💾 حفظ السند وترحيله</button>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    const p = new URLSearchParams(location.search);
+    if (p.get('type')) document.getElementById('doc_type').value = p.get('type');
+    document.getElementById('doc_date').value = new Date().toISOString().slice(0,16);
+
+    async function initV() {
+      const [aRes, cRes] = await Promise.all([fetch('/api/accounts'), fetch('/api/currencies')]);
+      const accs = await aRes.json();
+      const curs = await cRes.json();
+      const opts = accs.map(a => `<option value="${a.id}">${a.name} (${a.branch_type})</option>`).join('');
+      document.getElementById('account_id').innerHTML = opts;
+      document.getElementById('counter_account_id').innerHTML = `<option value="">-- اختياري --</option>` + opts;
+      document.getElementById('currency_code').innerHTML = curs.map(c => `<option value="${c.code}" data-rate="${c.rate}">${c.name} (${c.code})</option>`).join('');
+      syncVTitle();
+    }
+    async function syncVTitle() {
+      const dt = document.getElementById('doc_type').value;
+      document.getElementById('vTitle').textContent = dt === 'receipt' ? '📥 سند قبض' : '📤 سند صرف';
+      const r = await fetch(`/api/next-doc-no?doc_type=${dt}`);
+      const d = await r.json();
+      document.getElementById('doc_no').value = d.next_no;
+    }
+    async function saveVoucher() {
+      const curSel = document.getElementById('currency_code');
+      const rate = Number(curSel.options[curSel.selectedIndex]?.getAttribute('data-rate') || 1);
+      const res = await fetch('/api/documents', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          doc_type: document.getElementById('doc_type').value,
+          doc_no: document.getElementById('doc_no').value,
+          total: document.getElementById('total').value,
+          account_id: document.getElementById('account_id').value,
+          counter_account_id: document.getElementById('counter_account_id').value || null,
+          currency_code: curSel.value,
+          exchange_rate: rate,
+          doc_date: document.getElementById('doc_date').value,
+          statement: document.getElementById('statement').value
+        })
+      });
+      const d = await res.json();
+      if (d.status === 'ok') { alert('✅ تم حفظ السند وترحيله'); syncVTitle(); }
+      else alert(d.message);
+    }
+    initV();
+  </script>
+</body>
+</html>

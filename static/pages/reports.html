@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>التقارير والكشوفات - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">📊 التقارير المحاسبية والمخزنية</div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-outline" onclick="window.print()">🖨️ طباعة</button>
+      <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+    </div>
+  </header>
+  <div class="container">
+    <div class="card no-print" style="display:flex; gap:10px; flex-wrap:wrap;">
+      <button class="btn-gold" onclick="loadRep('trial_balance')">ميزان المراجعة وأرصدة الحسابات</button>
+      <button class="btn-gold" onclick="loadRep('category_totals')">إجماليات التصنيفات (أصول / خصوم / إيرادات / مصروفات)</button>
+      <button class="btn-gold" onclick="loadRep('stock')">تقرير جرد المخزون</button>
+      <button class="btn-gold" onclick="loadRep('ledger')">حركة القيود اليومية</button>
+    </div>
+    <div class="card">
+      <div id="repOut">اختر التقرير من الأزرار أعلاه...</div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    async function loadRep(name) {
+      const res = await fetch(`/api/reports/${name}`);
+      const rows = await res.json();
+      if (!rows.length) { document.getElementById('repOut').innerHTML = 'لا توجد بيانات مسجلة بعد.'; return; }
+      const keys = Object.keys(rows[0]);
+      document.getElementById('repOut').innerHTML = `
+        <table>
+          <thead><tr>${keys.map(k => `<th>${k}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(r => `<tr>${keys.map(k => `<td class="en-num">${typeof r[k] === 'number' ? fmtEn(r[k]) : (r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table>
+      `;
+    }
+    loadRep('trial_balance');
+  </script>
+</body>
+</html>
