@@ -25,7 +25,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          sudo apt-get install -y -qq git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev clang lld make
 
       - name: Install Buildozer and Cython
         run: |
@@ -47,17 +47,24 @@ jobs:
             "platforms;android-33" \
             "build-tools;33.0.2"
           ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
-          ls -la "$SDK_DIR/build-tools" "$SDK_DIR/platforms" "$SDK_DIR/tools/bin"
 
       - name: Build Android APK
         env:
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
           ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
           ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-          ANDROID_NDK_ROOT: /home/runner/.buildozer/android/platform/android-ndk-r28c
-        run: buildozer -v android debug
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== LAST 120 LINES BEFORE ERROR ==="
+            grep -n -C 8 -E "(Error|ERROR|Exception|Traceback|Failed|command failed|No such file|not found|undefined reference)" build.log | tail -n 120 || tail -n 120 build.log
+            exit $EXIT_CODE
+          fi
 
       - name: Upload APK Artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qwairahsoft-debug-apk

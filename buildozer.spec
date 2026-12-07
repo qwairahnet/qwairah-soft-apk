@@ -57,3 +57,5 @@ log_level = 2
 
 # (int) Display warning if buildozer is run as root (0 = no, 1 = yes)
 warn_on_root = 1
+
+android.ndk = 25c
