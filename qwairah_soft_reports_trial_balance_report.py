@@ -1,5 +1,5 @@
 # تقرير ميزان المراجعة (ملف مستقل)
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def generate_trial_balance() -> dict:
     init_db()

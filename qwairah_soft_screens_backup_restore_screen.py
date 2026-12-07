@@ -2,7 +2,7 @@
 import shutil
 import os
 from datetime import datetime
-from core.database import DB_PATH, init_db
+from qwairah_soft_core_database import DB_PATH, init_db
 
 def backup_database(target_dir: str = "backups") -> dict:
     init_db()

@@ -1,6 +1,6 @@
 # شاشة 1- المبيعات: تحديث المخزون والصندوق والعميل وحساب المدفوع والمتبقي
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment, add_alert
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment, add_alert
 
 def record_sale(
     ref_no: str,

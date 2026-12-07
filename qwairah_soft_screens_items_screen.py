@@ -1,7 +1,7 @@
 # شاشة الأصناف: إضافة وتحديث الأصناف ومنع التكرار
 import sqlite3
 from datetime import datetime
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def add_item(sku: str, name: str, unit: str, cost_price: float, sale_price: float, stock_qty: float = 0.0, min_stock: float = 5.0) -> dict:
     init_db()

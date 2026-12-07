@@ -1,7 +1,7 @@
 # شاشة 6- الحسابات: دليل الحسابات وتصنيفاتها ومنع تكرار الأسماء
 import sqlite3
 from datetime import datetime
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 MAIN_CATEGORIES = ["الأصول", "الالتزامات وحقوق الملكية", "المصروفات", "الإيرادات"]
 

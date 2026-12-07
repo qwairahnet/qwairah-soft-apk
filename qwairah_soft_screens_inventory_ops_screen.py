@@ -1,6 +1,6 @@
 # شاشة العمليات المخزنية: تسوية وجرد وتحويل الأصناف
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment
 
 def adjust_inventory(ref_no: str, item_id: int, new_qty: float, notes: str = "تسوية مخزنية") -> dict:
     init_db()

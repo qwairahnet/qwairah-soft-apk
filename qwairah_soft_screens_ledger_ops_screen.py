@@ -1,6 +1,6 @@
 # شاشة قيود وحسابات: عرض العمليات والإقفال السنوي وتصفير الأرصدة المؤقتة
 from datetime import datetime
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def close_fiscal_year() -> dict:
     init_db()

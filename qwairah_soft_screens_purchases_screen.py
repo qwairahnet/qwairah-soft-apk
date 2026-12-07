@@ -1,6 +1,6 @@
 # شاشة 2- المشتريات: زيادة المخزون وتحديث حساب المورد والصندوق والمدفوع والمتبقي
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment
 
 def record_purchase(
     ref_no: str,

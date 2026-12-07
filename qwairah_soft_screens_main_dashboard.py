@@ -1,5 +1,5 @@
 # الشاشة الرئيسية - 3 أزرار يمين و3 يسار والأزرار السفلية والعلوية
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def get_dashboard_layout() -> dict:
     init_db()

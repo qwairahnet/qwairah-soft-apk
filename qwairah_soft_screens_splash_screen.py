@@ -1,6 +1,6 @@
 # شاشة البداية - شعار قـويــره سوفت والتحقق من كلمة السر والتفعيل
 from datetime import datetime
-from core.database import get_connection, init_db, ACTIVATION_PHONES
+from qwairah_soft_core_database import get_connection, init_db, ACTIVATION_PHONES
 
 def render_splash_screen() -> dict:
     init_db()

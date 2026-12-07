@@ -1,5 +1,5 @@
 # تقرير الميزانية العمومية (ملف مستقل)
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def generate_balance_sheet() -> dict:
     init_db()

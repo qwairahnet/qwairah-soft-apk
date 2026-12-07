@@ -1,5 +1,5 @@
 # تقرير المبيعات (ملف مستقل)
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def generate_sales_report(date_from: str | None = None, date_to: str | None = None) -> dict:
     init_db()

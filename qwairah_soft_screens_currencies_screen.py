@@ -1,6 +1,6 @@
 # شاشة العملات: إدارة العملات وأسعار الصرف
 import sqlite3
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def upsert_currency(code: str, name: str, symbol: str, rate_to_base: float, is_base: int = 0) -> dict:
     init_db()

@@ -1,6 +1,6 @@
 # شاشة 3- مصارفة العملات: تحويل العملات وتحديث الأرصدة
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment
 
 def exchange_currency(
     ref_no: str,

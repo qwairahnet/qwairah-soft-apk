@@ -1,6 +1,6 @@
 # شاشة 5- قيد: قيود يومية محاسبية بين حساب مدين وحساب دائن
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment
 
 def create_journal_entry(
     ref_no: str,

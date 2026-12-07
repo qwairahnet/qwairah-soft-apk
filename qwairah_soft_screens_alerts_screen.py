@@ -1,5 +1,5 @@
 # شاشة التنبيهات
-from core.database import get_connection, init_db
+from qwairah_soft_core_database import get_connection, init_db
 
 def list_alerts(mark_all_read: bool = False) -> dict:
     init_db()

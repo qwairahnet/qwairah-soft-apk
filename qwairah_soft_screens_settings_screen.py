@@ -1,6 +1,6 @@
 # شاشة الإعدادات: كلمة السر (735162242)، حد التجربة (100)، وأرقام التفعيل
 from datetime import datetime
-from core.database import get_connection, init_db, ACTIVATION_PHONES
+from qwairah_soft_core_database import get_connection, init_db, ACTIVATION_PHONES
 
 def update_pin_or_activate(new_pin: str | None = None, phone: str | None = None, code: str | None = None) -> dict:
     init_db()

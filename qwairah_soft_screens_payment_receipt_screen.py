@@ -1,6 +1,6 @@
 # شاشة 4- صرف / قبض: سندات الصرف والقبض وتحديث الصناديق والحسابات والمصروفات/الإيرادات
 from datetime import datetime
-from core.database import get_connection, init_db, check_trial_and_increment
+from qwairah_soft_core_database import get_connection, init_db, check_trial_and_increment
 
 def record_payment_or_receipt(
     voucher_type: str,  # 'صرف' أو 'قبض'
