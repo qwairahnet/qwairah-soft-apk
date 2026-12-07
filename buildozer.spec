@@ -20,7 +20,7 @@ version = 1.0.0
 
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3,kivy,sqlite3,openssl,certifi,urllib3,chardet,idna
+requirements = python3,flask,werkzeug,jinja2,click,itsdangerous,kivy,sqlite3,openssl,certifi,urllib3,chardet,idna,pyjnius,android
 
 # (str) Presplash of the application
 #presplash.filename = %(source.dir)s/static/logo.png

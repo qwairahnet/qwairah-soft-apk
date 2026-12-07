@@ -9,7 +9,17 @@ from flask import Flask, request, jsonify, send_from_directory, send_file
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
-BASE_DIR = Path(os.environ.get("QWAIRAH_DATA_DIR", Path.home() / "qwairah_data"))
+def _is_android_env() -> bool:
+    return "ANDROID_ARGUMENT" in os.environ or "ANDROID_ROOT" in os.environ
+
+def get_data_dir() -> Path:
+    if os.environ.get("QWAIRAH_DATA_DIR"):
+        return Path(os.environ["QWAIRAH_DATA_DIR"])
+    if _is_android_env():
+        return Path("/storage/emulated/0/QwairahSoft")
+    return Path.home() / "qwairah_data"
+
+BASE_DIR = get_data_dir()
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = BASE_DIR / "qwairah_soft.db"
 BACKUP_DIR = BASE_DIR / "backups"
@@ -706,8 +716,56 @@ def api_backup_restore():
     tmp_path.unlink(missing_ok=True)
     return jsonify({"status": "ok", "message": "تم استرجاع النسخة الاحتياطية بنجاح"})
 
+import threading
+import time
+import webbrowser
+
+def start_flask_server(host: str = "127.0.0.1", port: int = 5050):
+    def _run():
+        app.run(host=host, port=port, debug=False, use_reloader=False)
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    return t
+
+def open_android_webview(url: str = "http://127.0.0.1:5050"):
+    try:
+        from jnius import autoclass
+        from android.runnable import run_on_ui_thread
+
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        WebView = autoclass("android.webkit.WebView")
+        WebViewClient = autoclass("android.webkit.WebViewClient")
+        Color = autoclass("android.graphics.Color")
+
+        @run_on_ui_thread
+        def _show_webview():
+            activity = PythonActivity.mActivity
+            wv = WebView(activity)
+            settings = wv.getSettings()
+            settings.setJavaScriptEnabled(True)
+            settings.setDomStorageEnabled(True)
+            settings.setAllowFileAccess(True)
+            wv.setBackgroundColor(Color.parseColor("#032213"))
+            wv.setWebViewClient(WebViewClient())
+            activity.setContentView(wv)
+            wv.loadUrl(url)
+
+        _show_webview()
+        while True:
+            time.sleep(1)
+    except Exception as e:
+        print(f"WebView fallback ({e}), opening browser...")
+        webbrowser.open(url)
+        while True:
+            time.sleep(1)
+
 if __name__ == "__main__":
     print(f"QwairahSoft initialized at: {DB_PATH}")
-    for p in ACTIVATION_PHONES:
-        print(f"  Phone {p} -> {compute_activation_code(p)}")
-    app.run(host="127.0.0.1", port=5050, debug=False)
+    for p_num in ACTIVATION_PHONES:
+        print(f"  Phone {p_num} -> {compute_activation_code(p_num)}")
+    start_flask_server("127.0.0.1", 5050)
+    time.sleep(1.0)
+    if _is_android_env():
+        open_android_webview("http://127.0.0.1:5050")
+    else:
+        app.run(host="127.0.0.1", port=5050, debug=False)
