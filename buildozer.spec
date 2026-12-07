@@ -39,6 +39,7 @@ android.permissions = INTERNET,ACCESS_NETWORK_STATE,READ_EXTERNAL_STORAGE,WRITE_
 
 # (int) Target Android API, should be as high as possible.
 android.api = 33
+android.build_tools_version = 33.0.2
 
 # (int) Minimum API your APK will support.
 android.minapi = 24
