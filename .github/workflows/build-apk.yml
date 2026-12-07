@@ -32,23 +32,29 @@ jobs:
           pip install --upgrade pip setuptools wheel
           pip install buildozer cython==0.29.36
 
-      - name: Prepare Android SDK & build-tools (including aidl)
+      - name: Prepare Android SDK & build-tools
         run: |
-          mkdir -p ~/.buildozer/android/platform/android-sdk/cmdline-tools
-          cd ~/.buildozer/android/platform/android-sdk/cmdline-tools
-          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/tools/bin"
+          cd "$SDK_DIR/cmdline-tools"
+          curl -fSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
           unzip -q cmdline-tools.zip
+          rm -rf latest cmdline-tools.zip
           mv cmdline-tools latest
-          yes | ./latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk --licenses
-          ./latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk \
+          yes | ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" --licenses
+          ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" \
             "platform-tools" \
             "platforms;android-33" \
             "build-tools;33.0.2"
+          ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
+          ls -la "$SDK_DIR/build-tools" "$SDK_DIR/platforms" "$SDK_DIR/tools/bin"
 
       - name: Build Android APK
         env:
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
           ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROID_NDK_ROOT: /home/runner/.buildozer/android/platform/android-ndk-r28c
         run: buildozer -v android debug
 
       - name: Upload APK Artifact
