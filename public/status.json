@@ -1,0 +1,20 @@
+{
+  "server_time": "2026-12-09T23:00:00Z",
+  "updated_at": "2026-12-09T23:00:00Z",
+  "global": {
+    "enabled": true,
+    "message": "تم إيقاف تشغيل النظام مؤقتاً من قِبل الإدارة."
+  },
+  "devices": {
+    "QWR-8F3A1C9B": {
+      "client_name": "عميل تجريبي - عدن",
+      "plan": "annual",
+      "mac": "AA:BB:CC:DD:EE:FF",
+      "enabled": true,
+      "activated_at": "2026-12-09T00:00:00Z",
+      "expires_at": "2027-12-09T23:59:59Z",
+      "expired_message": "انتهى اشتراكك السنوي في قـويــره سوفت. يرجى التواصل مع الإدارة لتجديد الاشتراك.",
+      "disabled_message": "تم إيقاف اشتراك هذا الجهاز مؤقتاً من قِبل الإدارة."
+    }
+  }
+}
