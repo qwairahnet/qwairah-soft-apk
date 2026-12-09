@@ -68,38 +68,32 @@ jobs:
 
           sudo apt-get update -y && sudo apt-get install -y python3-pil
 
-          python3 - <<PYEOF
+          python3 - "$SRC_LOGO" <<'PYEOF'
 import os
+import sys
 from PIL import Image
 
-src_path = "$SRC_LOGO"
+src_path = sys.argv[1]
 res_root = "android/app/src/main/res"
 
 orig = Image.open(src_path).convert("RGBA")
-
-# قص الهوامش الشفافة الزائدة إن وجدت لإبراز الشعار بأكبر وضوح ممكن
 bbox = orig.getbbox()
 if bbox:
     orig = orig.crop(bbox)
 
-def make_centered_icon(size, scale=0.66, bg_color=(3, 26, 15, 255)):
+def make_centered_icon(size, scale=0.68, bg_color=(3, 26, 15, 255)):
     canvas = Image.new("RGBA", (size, size), bg_color)
-    max_w = int(size * scale)
-    max_h = int(size * scale)
     logo_copy = orig.copy()
-    logo_copy.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+    logo_copy.thumbnail((int(size * scale), int(size * scale)), Image.Resampling.LANCZOS)
     x = (size - logo_copy.width) // 2
     y = (size - logo_copy.height) // 2
     canvas.paste(logo_copy, (x, y), logo_copy)
     return canvas
 
-def make_foreground_only(size=432, scale=0.60):
-    # طبقة أمامية شفافة لـ adaptive icon حتى لا يُقص الشعار على الحواف
+def make_foreground_only(size, scale=0.58):
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    max_w = int(size * scale)
-    max_h = int(size * scale)
     logo_copy = orig.copy()
-    logo_copy.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+    logo_copy.thumbnail((int(size * scale), int(size * scale)), Image.Resampling.LANCZOS)
     x = (size - logo_copy.width) // 2
     y = (size - logo_copy.height) // 2
     canvas.paste(logo_copy, (x, y), logo_copy)
@@ -116,35 +110,24 @@ densities = {
 for folder, px in densities.items():
     out_dir = os.path.join(res_root, folder)
     os.makedirs(out_dir, exist_ok=True)
-    icon_img = make_centered_icon(px, scale=0.68, bg_color=(3, 26, 15, 255))
-    icon_img.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
-    icon_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+    make_centered_icon(px, scale=0.68, bg_color=(3, 26, 15, 255)).save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+    make_centered_icon(px, scale=0.68, bg_color=(3, 26, 15, 255)).save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+    make_foreground_only(int(px * 2.25), scale=0.58).save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
 
-    fg_px = int(px * 2.25)
-    fg_img = make_foreground_only(size=fg_px, scale=0.58)
-    fg_img.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
-
-# ضبط لون خلفية الأيقونة التكيفية إلى أخضر زمردي داكن متناسق مع الشعار
 values_dir = os.path.join(res_root, "values")
 os.makedirs(values_dir, exist_ok=True)
-colors_xml = os.path.join(values_dir, "ic_launcher_background.xml")
-with open(colors_xml, "w", encoding="utf-8") as f:
-    f.write("""<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_background">#031A0F</color>
-</resources>
-""")
+with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+    f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#031A0F</color>\n</resources>\n')
 
-# تحديث ic_launcher.xml و ic_launcher_round.xml إن وُجدا لاستخدام الخلفية الزمردية
 anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
 os.makedirs(anydpi_dir, exist_ok=True)
-adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
+adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
     <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
-"""
+'''
 for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
     with open(os.path.join(anydpi_dir, fname), "w", encoding="utf-8") as f:
         f.write(adaptive_xml)
