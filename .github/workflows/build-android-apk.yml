@@ -29,9 +29,18 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          mkdir -p "$SDK_ROOT/licenses"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMGR_BIN=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR_BIN" ]; then
+            SDKMGR_DIR=$(dirname "$SDKMGR_BIN")
+            echo "$SDKMGR_DIR" >> "$GITHUB_PATH"
+            mkdir -p "$SDK_ROOT/licenses"
+            yes | "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          else
+            echo "No sdkmanager binary found; using preinstalled SDK at $SDK_ROOT"
+          fi
 
       - name: Install dependencies
         run: npm install
