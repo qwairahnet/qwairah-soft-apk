@@ -66,8 +66,14 @@ jobs:
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug
 
+      - name: Prepare QWAIRAH.apk
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/QWAIRAH.apk
+          ls -lh dist-apk/QWAIRAH.apk
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: qwairah-soft-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: dist-apk/QWAIRAH.apk
