@@ -170,11 +170,21 @@ export function App() {
       });
       setLicense(res);
     } catch {
-      setLicense({
-        allowed: false,
-        reason: 'error',
-        message: 'تعذر التحقق من الاشتراك حالياً، يمكنك إعادة المحاولة.',
-      });
+      const fallbackCheck = await checkAnnualLicense({
+        statusUrl: '',
+        deviceId: '',
+        macAddress: '',
+      }).catch(() => null);
+
+      if (fallbackCheck) {
+        setLicense({
+          ...fallbackCheck,
+          allowed: false,
+          message: 'تعذر التحقق من الاشتراك حالياً، يمكنك إعادة المحاولة.',
+        });
+      } else {
+        setLicense(null);
+      }
     } finally {
       setChecking(false);
     }
