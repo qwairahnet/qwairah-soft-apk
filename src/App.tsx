@@ -172,6 +172,7 @@ export function App() {
     } catch {
       setLicense({
         allowed: false,
+        reason: 'error',
         message: 'تعذر التحقق من الاشتراك حالياً، يمكنك إعادة المحاولة.',
       });
     } finally {
