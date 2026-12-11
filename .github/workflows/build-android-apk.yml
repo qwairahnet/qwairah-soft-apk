@@ -31,48 +31,83 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Install npm dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Generate Android launcher icons
+      - name: Install dependencies & Pillow
         run: |
-          SRC_LOGO="public/QWAIRAH_SOFT.png"
-          [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
-          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ]; then
-            python3 scripts/generate_icons.py "$SRC_LOGO" || true
-          fi
+          npm install --no-audit --no-fund
+          python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
 
-      - name: Build qwairah_soft.apk (index.html -> قويره سوفت)
+      - name: Save original index.html
         run: |
-          mkdir -p dist-apk
+          mkdir -p dist-apk .build-tmp
+          [ -f "index.html" ] && cp -f index.html .build-tmp/orig_index.html || true
+
+      - name: Build qwairah_soft.apk (قويره سوفت + QWAIRAH_SOFT.png)
+        run: |
+          [ -f ".build-tmp/orig_index.html" ] && cp -f .build-tmp/orig_index.html index.html || true
+          cp -f QWAIRAH_SOFT.png public/QWAIRAH_SOFT.png
           npm run build
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          [ -d "android" ] || npx cap add android
           npx cap sync android
-          STR_XML="android/app/src/main/res/values/strings.xml"
-          if [ -f "$STR_XML" ]; then
-            python3 -c 'import re,sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); s=re.sub(r"(<string name=\"app_name\">).*?(</string>)", r"\g<1>قويره سوفت\g<2>", s); open(p,"w",encoding="utf-8").write(s)' "$STR_XML"
-          fi
+
+          python3 scripts/apply_android_icon.py "QWAIRAH_SOFT.png" "android/app/src/main/res"
+
+          python3 - << 'PY'
+import os, re
+p = "android/app/src/main/res/values/strings.xml"
+if os.path.exists(p):
+    s = open(p, encoding="utf-8").read()
+    s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
+    s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
+    s = re.sub(r'(<string name="custom_url_scheme">).*?(</string>)', r'\g<1>com.qwairah.soft\g<2>', s)
+    open(p, "w", encoding="utf-8").write(s)
+
+bg = "android/app/build.gradle"
+if os.path.exists(bg):
+    g = open(bg, encoding="utf-8").read()
+    g = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.qwairah.soft"', g)
+    open(bg, "w", encoding="utf-8").write(g)
+PY
+
           (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
 
-      - name: Build qwairah.apk (qwairah.html -> مولد قويره سوفت)
+      - name: Build qwairah.apk (مولد قويره سوفت + Generator_Qwairah_soft.png)
         run: |
           if [ -f "qwairah.html" ]; then
             cp -f qwairah.html index.html
-            npm run build
-            npx cap sync android
-            STR_XML="android/app/src/main/res/values/strings.xml"
-            if [ -f "$STR_XML" ]; then
-              python3 -c 'import re,sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); s=re.sub(r"(<string name=\"app_name\">).*?(</string>)", r"\g<1>مولد قويره سوفت\g<2>", s); open(p,"w",encoding="utf-8").write(s)' "$STR_XML"
-            fi
-            (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
-            cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
-          else
-            cp -f dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
           fi
+          cp -f Generator_Qwairah_soft.png public/QWAIRAH_SOFT.png
+          cp -f Generator_Qwairah_soft.png public/Generator_Qwairah_soft.png
+          npm run build
+          npx cap sync android
+
+          python3 scripts/apply_android_icon.py "Generator_Qwairah_soft.png" "android/app/src/main/res"
+
+          python3 - << 'PY'
+import os, re
+p = "android/app/src/main/res/values/strings.xml"
+if os.path.exists(p):
+    s = open(p, encoding="utf-8").read()
+    s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
+    s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
+    s = re.sub(r'(<string name="custom_url_scheme">).*?(</string>)', r'\g<1>com.qwairah.generator\g<2>', s)
+    open(p, "w", encoding="utf-8").write(s)
+
+bg = "android/app/build.gradle"
+if os.path.exists(bg):
+    g = open(bg, encoding="utf-8").read()
+    g = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.qwairah.generator"', g)
+    open(bg, "w", encoding="utf-8").write(g)
+PY
+
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
+          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
           ls -lh dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
+
+      - name: Restore original index.html
+        if: always()
+        run: |
+          [ -f ".build-tmp/orig_index.html" ] && cp -f .build-tmp/orig_index.html index.html || true
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
