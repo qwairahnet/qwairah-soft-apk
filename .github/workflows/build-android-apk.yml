@@ -1,71 +1,78 @@
-name: Build Qwairah Soft & Generator APKs
+name: Fast Build Qwairah Soft & Generator APKs
 
 on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
+    paths:
+      - "index.html"
+      - "qwairah.html"
+      - "QWAIRAH_SOFT.png"
+      - "public/**"
+      - "src/**"
+      - "package.json"
+      - "capacitor.config.ts"
+      - ".github/workflows/build-android-apk.yml"
 
 jobs:
-  build:
+  fast-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Node.js & cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Set up JDK 17 & cache Gradle
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
+          cache: "gradle"
 
-      - name: Set up Android SDK
+      - name: Setup Android SDK env
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          SDKMGR_BIN=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMGR_BIN" ]; then
-            echo "$(dirname "$SDKMGR_BIN")" >> "$GITHUB_PATH"
-            mkdir -p "$SDK_ROOT/licenses"
-            yes | "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          fi
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies (offline/fast)
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      - name: Generate full Qwairah Soft Android launcher icons
+      - name: Generate launcher icons if missing
         run: |
           SRC_LOGO="public/QWAIRAH_SOFT.png"
           [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
-          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ]; then
-            sudo apt-get update -y && sudo apt-get install -y python3-pil
+          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ] && [ ! -d "android/app/src/main/res/mipmap-xxxhdpi" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
             python3 scripts/generate_icons.py "$SRC_LOGO" || true
           fi
 
-      - name: Build qwairah_soft.apk (from index.html -> قويره سوفت)
+      - name: Build qwairah_soft.apk (index.html -> قويره سوفت)
         run: |
           mkdir -p dist-apk
           npm run build
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          [ -d "android" ] || npx cap add android
           npx cap sync android
           if [ -f "android/app/src/main/res/values/strings.xml" ]; then
             python3 - << 'PY'
+import re
 p = "android/app/src/main/res/values/strings.xml"
 s = open(p, "r", encoding="utf-8").read()
-import re
 s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
 s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
 open(p, "w", encoding="utf-8").write(s)
 PY
           fi
-          (cd android && chmod +x gradlew && ./gradlew assembleDebug)
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug --offline --parallel || ./gradlew assembleDebug --parallel)
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
 
-      - name: Build qwairah.apk (from qwairah.html -> مولد قويره سوفت)
+      - name: Build qwairah.apk (qwairah.html -> مولد قويره سوفت)
         run: |
           if [ -f "qwairah.html" ]; then
             cp -f qwairah.html index.html
@@ -73,18 +80,17 @@ PY
             npx cap sync android
             if [ -f "android/app/src/main/res/values/strings.xml" ]; then
               python3 - << 'PY'
+import re
 p = "android/app/src/main/res/values/strings.xml"
 s = open(p, "r", encoding="utf-8").read()
-import re
 s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
 s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
 open(p, "w", encoding="utf-8").write(s)
 PY
             fi
-            (cd android && chmod +x gradlew && ./gradlew assembleDebug)
+            (cd android && chmod +x gradlew && ./gradlew assembleDebug --offline --parallel || ./gradlew assembleDebug --parallel)
             cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
           else
-            echo "⚠ qwairah.html غير موجود؛ سيتم نسخ qwairah_soft.apk كبديل"
             cp -f dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
           fi
           ls -lh dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
