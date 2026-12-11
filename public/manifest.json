@@ -1,0 +1,23 @@
+{
+  "name": "قـويــره سوفت | QWAIRAH SOFT",
+  "short_name": "قـويــره سوفت",
+  "description": "نظام الحسابات المالية المتكامل للمنشآت التجارية الصغيرة والمتوسطة",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#021109",
+  "theme_color": "#06331d",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "QWAIRAH_SOFT.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "QWAIRAH_SOFT.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

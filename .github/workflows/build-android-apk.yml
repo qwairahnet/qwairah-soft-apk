@@ -1,0 +1,79 @@
+name: Build Qwairah Soft Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          SDKMGR_BIN=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR_BIN" ]; then
+            echo "$(dirname "$SDKMGR_BIN")" >> "$GITHUB_PATH"
+            mkdir -p "$SDK_ROOT/licenses"
+            yes | "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Add Android platform if missing
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Sync Capacitor with Android
+        run: npx cap sync android
+
+      - name: Generate full Qwairah Soft Android launcher icons
+        run: |
+          SRC_LOGO="public/QWAIRAH_SOFT.png"
+          [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
+          if [ -f "$SRC_LOGO" ]; then
+            sudo apt-get update -y && sudo apt-get install -y python3-pil
+            python3 scripts/generate_icons.py "$SRC_LOGO"
+          fi
+
+      - name: Build Debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Prepare QWAIRAH.apk
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/QWAIRAH.apk
+          ls -lh dist-apk/QWAIRAH.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwairah-soft-debug-apk
+          path: dist-apk/QWAIRAH.apk
