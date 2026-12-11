@@ -23,10 +23,13 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Install system dependencies
+      - name: Install system dependencies (including libtool & autotools)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev clang lld make
+          sudo apt-get install -y -qq \
+            git zip unzip autoconf automake libtool libltdl-dev pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 \
+            cmake libffi-dev libssl-dev clang lld make
 
       - name: Install Buildozer and Cython
         run: |
@@ -60,14 +63,23 @@ jobs:
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
           ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
           ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+          ACLOCAL_PATH: /usr/share/aclocal
         run: |
           set -o pipefail
-          buildozer -v android debug 2>&1 | tee build.log
-          EXIT_CODE=${PIPESTATUS[0]}
-          if [ $EXIT_CODE -ne 0 ]; then
-            echo "=== EXACT TAIL OF BUILD LOG ==="
+          if buildozer -v android debug 2>&1 | tee build.log; then
+            exit 0
+          fi
+
+          if grep -q "LT_SYS_SYMBOL_USCORE" build.log; then
+            echo "Detected LT_SYS_SYMBOL_USCORE in libffi; running libtoolize and retrying..."
+            find .buildozer -path "*/libffi*/autogen.sh" -exec sh -c '
+              d=$(dirname "$1")
+              (cd "$d" && libtoolize --force --copy && autoreconf -fiv) || true
+            ' _ {} \;
+            buildozer -v android debug 2>&1 | tee -a build.log
+          else
             tail -n 65 build.log
-            exit $EXIT_CODE
+            exit 1
           fi
 
       - name: Upload APK Artifact
