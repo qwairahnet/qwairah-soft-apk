@@ -1,32 +1,31 @@
-name: Build Qwairah Soft Android APK
+name: Build Qwairah Soft & Generator APKs
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
+  push:
+    branches: [ "main" ]
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: "temurin"
+          java-version: "17"
 
-      - name: Prepare Android SDK
+      - name: Set up Android SDK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
@@ -41,7 +40,7 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build web bundle
+      - name: Build base web bundle
         run: npm run build
 
       - name: Add Android platform if missing
@@ -50,39 +49,59 @@ jobs:
             npx cap add android
           fi
 
-      - name: Sync Capacitor with Android
-        run: npx cap sync android
-
-      - name: Generate full Qwairah Soft Android launcher icons
+      - name: Generate launcher icons from QWAIRAH_SOFT.png
         run: |
           SRC_LOGO="public/QWAIRAH_SOFT.png"
           [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
-          if [ -f "$SRC_LOGO" ]; then
+          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ]; then
             sudo apt-get update -y && sudo apt-get install -y python3-pil
             python3 scripts/generate_icons.py "$SRC_LOGO"
           fi
 
-      - name: Build Debug APK
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
-
-      - name: Prepare qwairah.apk and qwairah_soft.apk
+      - name: Build qwairah_soft.apk (index.html -> قويره سوفت)
         run: |
           mkdir -p dist-apk
-          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
-          if [ -f "qwairah.html" ]; then
-            cp -f qwairah.html dist/index.html 2>/dev/null || true
-            cp -f qwairah.html android/app/src/main/assets/public/index.html 2>/dev/null || true
-            npx cap sync android
-            (cd android && ./gradlew assembleDebug)
+          npm run build
+          [ -f "QWAIRAH_SOFT.png" ] && cp -f QWAIRAH_SOFT.png dist/QWAIRAH_SOFT.png 2>/dev/null || true
+          npx cap sync android
+          if [ -f "android/app/src/main/res/values/strings.xml" ]; then
+            python3 - << 'PY'
+p = "android/app/src/main/res/values/strings.xml"
+s = open(p, encoding="utf-8").read()
+import re
+s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
+s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
+open(p, "w", encoding="utf-8").write(s)
+PY
           fi
-          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
-          ls -lh dist-apk/qwairah.apk dist-apk/qwairah_soft.apk
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug)
+          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
 
-      - name: Upload APK Artifacts
+      - name: Build qwairah.apk (qwairah.html -> مولد قويره سوفت)
+        run: |
+          if [ -f "qwairah.html" ]; then
+            cp -f qwairah.html dist/index.html
+            [ -f "QWAIRAH_SOFT.png" ] && cp -f QWAIRAH_SOFT.png dist/QWAIRAH_SOFT.png 2>/dev/null || true
+            npx cap sync android
+            if [ -f "android/app/src/main/res/values/strings.xml" ]; then
+              python3 - << 'PY'
+p = "android/app/src/main/res/values/strings.xml"
+s = open(p, encoding="utf-8").read()
+import re
+s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
+s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
+open(p, "w", encoding="utf-8").write(s)
+PY
+            fi
+            (cd android && chmod +x gradlew && ./gradlew assembleDebug)
+            cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
+          fi
+          ls -lh dist-apk/
+
+      - name: Upload APKs Artifact
         uses: actions/upload-artifact@v4
         with:
           name: qwairah-apks
           path: |
-            dist-apk/qwairah.apk
             dist-apk/qwairah_soft.apk
+            dist-apk/qwairah.apk
