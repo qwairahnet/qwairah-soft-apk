@@ -36,7 +36,7 @@ jobs:
       - name: Install npm dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Generate Android icons if script exists
+      - name: Generate Android launcher icons
         run: |
           SRC_LOGO="public/QWAIRAH_SOFT.png"
           [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
@@ -52,15 +52,9 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          if [ -f "android/app/src/main/res/values/strings.xml" ]; then
-            python3 - << 'PY'
-import re
-p = "android/app/src/main/res/values/strings.xml"
-s = open(p, "r", encoding="utf-8").read()
-s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
-s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
-open(p, "w", encoding="utf-8").write(s)
-PY
+          STR_XML="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STR_XML" ]; then
+            python3 -c 'import re,sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); s=re.sub(r"(<string name=\"app_name\">).*?(</string>)", r"\g<1>قويره سوفت\g<2>", s); open(p,"w",encoding="utf-8").write(s)' "$STR_XML"
           fi
           (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
@@ -71,15 +65,9 @@ PY
             cp -f qwairah.html index.html
             npm run build
             npx cap sync android
-            if [ -f "android/app/src/main/res/values/strings.xml" ]; then
-              python3 - << 'PY'
-import re
-p = "android/app/src/main/res/values/strings.xml"
-s = open(p, "r", encoding="utf-8").read()
-s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
-s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
-open(p, "w", encoding="utf-8").write(s)
-PY
+            STR_XML="android/app/src/main/res/values/strings.xml"
+            if [ -f "$STR_XML" ]; then
+              python3 -c 'import re,sys; p=sys.argv[1]; s=open(p,encoding="utf-8").read(); s=re.sub(r"(<string name=\"app_name\">).*?(</string>)", r"\g<1>مولد قويره سوفت\g<2>", s); open(p,"w",encoding="utf-8").write(s)' "$STR_XML"
             fi
             (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
             cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
