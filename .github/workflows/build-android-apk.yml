@@ -36,78 +36,94 @@ jobs:
           npm install --no-audit --no-fund
           python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
 
-      - name: Save original index.html
+      - name: Backup original files
         run: |
           mkdir -p dist-apk .build-tmp
           [ -f "index.html" ] && cp -f index.html .build-tmp/orig_index.html || true
+          [ -f "capacitor.config.ts" ] && cp -f capacitor.config.ts .build-tmp/orig_cap.ts || true
+          [ -f "capacitor.config.json" ] && cp -f capacitor.config.json .build-tmp/orig_cap.json || true
 
-      - name: Build qwairah_soft.apk (قويره سوفت + QWAIRAH_SOFT.png)
+      - name: Configure Android project helper
         run: |
-          [ -f ".build-tmp/orig_index.html" ] && cp -f .build-tmp/orig_index.html index.html || true
-          cp -f QWAIRAH_SOFT.png public/QWAIRAH_SOFT.png
+          cat << 'SHEOF' > .build-tmp/prep_android.sh
+          #!/usr/bin/env bash
+          set -e
+          APP_ID="$1"
+          APP_NAME="$2"
+          ICON_SRC="$3"
+
+          cat << CAPEOF > capacitor.config.json
+          {
+            "appId": "${APP_ID}",
+            "appName": "${APP_NAME}",
+            "webDir": "dist",
+            "bundledWebRuntime": false,
+            "server": {
+              "androidScheme": "https",
+              "cleartext": true
+            }
+          }
+          CAPEOF
+          rm -f capacitor.config.ts
+
           npm run build
           [ -d "android" ] || npx cap add android
           npx cap sync android
 
-          python3 scripts/apply_android_icon.py "QWAIRAH_SOFT.png" "android/app/src/main/res"
+          python3 scripts/apply_android_icon.py "$ICON_SRC" "android/app/src/main/res"
 
-          python3 - << 'PY'
-import os, re
-p = "android/app/src/main/res/values/strings.xml"
-if os.path.exists(p):
-    s = open(p, encoding="utf-8").read()
-    s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
-    s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قويره سوفت\g<2>', s)
-    s = re.sub(r'(<string name="custom_url_scheme">).*?(</string>)', r'\g<1>com.qwairah.soft\g<2>', s)
-    open(p, "w", encoding="utf-8").write(s)
+          python3 - "$APP_ID" "$APP_NAME" << 'PY'
+          import os, re, sys
+          app_id, app_name = sys.argv[1], sys.argv[2]
 
-bg = "android/app/build.gradle"
-if os.path.exists(bg):
-    g = open(bg, encoding="utf-8").read()
-    g = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.qwairah.soft"', g)
-    open(bg, "w", encoding="utf-8").write(g)
-PY
+          strings_p = "android/app/src/main/res/values/strings.xml"
+          if os.path.exists(strings_p):
+              s = open(strings_p, encoding="utf-8").read()
+              s = re.sub(r'(<string name="app_name">).*?(</string>)', rf'\g<1>{app_name}\g<2>', s)
+              s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', rf'\g<1>{app_name}\g<2>', s)
+              s = re.sub(r'(<string name="custom_url_scheme">).*?(</string>)', rf'\g<1>{app_id}\g<2>', s)
+              open(strings_p, "w", encoding="utf-8").write(s)
+
+          gradle_p = "android/app/build.gradle"
+          if os.path.exists(gradle_p):
+              g = open(gradle_p, encoding="utf-8").read()
+              g = re.sub(r'applicationId\s+"[^"]+"', f'applicationId "{app_id}"', g)
+              g = re.sub(r"applicationId\s+'[^']+'", f'applicationId "{app_id}"', g)
+              open(gradle_p, "w", encoding="utf-8").write(g)
+
+          manifest_p = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_p):
+              m = open(manifest_p, encoding="utf-8").read()
+              if "android:usesCleartextTraffic=" not in m:
+                  m = m.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+              open(manifest_p, "w", encoding="utf-8").write(m)
+          PY
 
           (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
+          SHEOF
+          chmod +x .build-tmp/prep_android.sh
+
+      - name: Build qwairah_soft.apk (قويره سوفت)
+        run: |
+          [ -f ".build-tmp/orig_index.html" ] && cp -f .build-tmp/orig_index.html index.html || true
+          .build-tmp/prep_android.sh "com.qwairah.soft" "قويره سوفت" "QWAIRAH_SOFT.png"
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
 
-      - name: Build qwairah.apk (مولد قويره سوفت + Generator_Qwairah_soft.png)
+      - name: Build qwairah.apk (مولد قويره سوفت)
         run: |
           if [ -f "qwairah.html" ]; then
             cp -f qwairah.html index.html
           fi
-          cp -f Generator_Qwairah_soft.png public/QWAIRAH_SOFT.png
-          cp -f Generator_Qwairah_soft.png public/Generator_Qwairah_soft.png
-          npm run build
-          npx cap sync android
-
-          python3 scripts/apply_android_icon.py "Generator_Qwairah_soft.png" "android/app/src/main/res"
-
-          python3 - << 'PY'
-import os, re
-p = "android/app/src/main/res/values/strings.xml"
-if os.path.exists(p):
-    s = open(p, encoding="utf-8").read()
-    s = re.sub(r'(<string name="app_name">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
-    s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مولد قويره سوفت\g<2>', s)
-    s = re.sub(r'(<string name="custom_url_scheme">).*?(</string>)', r'\g<1>com.qwairah.generator\g<2>', s)
-    open(p, "w", encoding="utf-8").write(s)
-
-bg = "android/app/build.gradle"
-if os.path.exists(bg):
-    g = open(bg, encoding="utf-8").read()
-    g = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.qwairah.generator"', g)
-    open(bg, "w", encoding="utf-8").write(g)
-PY
-
-          (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
+          .build-tmp/prep_android.sh "com.qwairah.generator" "مولد قويره سوفت" "Generator_Qwairah_soft.png"
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
           ls -lh dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
 
-      - name: Restore original index.html
+      - name: Restore original files
         if: always()
         run: |
           [ -f ".build-tmp/orig_index.html" ] && cp -f .build-tmp/orig_index.html index.html || true
+          [ -f ".build-tmp/orig_cap.ts" ] && cp -f .build-tmp/orig_cap.ts capacitor.config.ts || true
+          [ -f ".build-tmp/orig_cap.json" ] && cp -f .build-tmp/orig_cap.json capacitor.config.json || true
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
