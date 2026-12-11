@@ -1,55 +1,46 @@
-name: Fast Build Qwairah Soft & Generator APKs
+name: Fast Build Qwairah APKs
 
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
-    paths:
-      - "index.html"
-      - "qwairah.html"
-      - "QWAIRAH_SOFT.png"
-      - "public/**"
-      - "src/**"
-      - "package.json"
-      - "capacitor.config.ts"
-      - ".github/workflows/build-android-apk.yml"
+    branches:
+      - main
 
 jobs:
-  fast-build:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js & cache npm
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
 
-      - name: Set up JDK 17 & cache Gradle
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "17"
           cache: "gradle"
 
-      - name: Setup Android SDK env
+      - name: Configure Android SDK paths
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Install dependencies (offline/fast)
-        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
 
-      - name: Generate launcher icons if missing
+      - name: Generate Android icons if script exists
         run: |
           SRC_LOGO="public/QWAIRAH_SOFT.png"
           [ -f "$SRC_LOGO" ] || SRC_LOGO="QWAIRAH_SOFT.png"
-          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ] && [ ! -d "android/app/src/main/res/mipmap-xxxhdpi" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+          if [ -f "$SRC_LOGO" ] && [ -f "scripts/generate_icons.py" ]; then
             python3 scripts/generate_icons.py "$SRC_LOGO" || true
           fi
 
@@ -57,7 +48,9 @@ jobs:
         run: |
           mkdir -p dist-apk
           npm run build
-          [ -d "android" ] || npx cap add android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
           if [ -f "android/app/src/main/res/values/strings.xml" ]; then
             python3 - << 'PY'
@@ -69,7 +62,7 @@ s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>قوي
 open(p, "w", encoding="utf-8").write(s)
 PY
           fi
-          (cd android && chmod +x gradlew && ./gradlew assembleDebug --offline --parallel || ./gradlew assembleDebug --parallel)
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
           cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
 
       - name: Build qwairah.apk (qwairah.html -> مولد قويره سوفت)
@@ -88,7 +81,7 @@ s = re.sub(r'(<string name="title_activity_main">).*?(</string>)', r'\g<1>مول
 open(p, "w", encoding="utf-8").write(s)
 PY
             fi
-            (cd android && chmod +x gradlew && ./gradlew assembleDebug --offline --parallel || ./gradlew assembleDebug --parallel)
+            (cd android && chmod +x gradlew && ./gradlew assembleDebug --parallel)
             cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
           else
             cp -f dist-apk/qwairah_soft.apk dist-apk/qwairah.apk
