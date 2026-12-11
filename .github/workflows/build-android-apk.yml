@@ -66,14 +66,23 @@ jobs:
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Prepare QWAIRAH.apk
+      - name: Prepare qwairah.apk and qwairah_soft.apk
         run: |
           mkdir -p dist-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/QWAIRAH.apk
-          ls -lh dist-apk/QWAIRAH.apk
+          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah_soft.apk
+          if [ -f "qwairah.html" ]; then
+            cp -f qwairah.html dist/index.html 2>/dev/null || true
+            cp -f qwairah.html android/app/src/main/assets/public/index.html 2>/dev/null || true
+            npx cap sync android
+            (cd android && ./gradlew assembleDebug)
+          fi
+          cp -f android/app/build/outputs/apk/debug/app-debug.apk dist-apk/qwairah.apk
+          ls -lh dist-apk/qwairah.apk dist-apk/qwairah_soft.apk
 
-      - name: Upload APK Artifact
+      - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: qwairah-soft-debug-apk
-          path: dist-apk/QWAIRAH.apk
+          name: qwairah-apks
+          path: |
+            dist-apk/qwairah.apk
+            dist-apk/qwairah_soft.apk
