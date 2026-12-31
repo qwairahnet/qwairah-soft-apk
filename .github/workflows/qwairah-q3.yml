@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Build target"
+        description: Build target
         required: true
-        default: "apk"
+        default: apk
         type: choice
         options:
           - apk
@@ -29,7 +29,7 @@ jobs:
           node-version: '20'
       - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
@@ -116,10 +116,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
+          cache: npm
       - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
@@ -186,19 +186,21 @@ jobs:
           fi
           mkdir -p android/app/signing
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/signing/release.keystore
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/build.gradle";
-            if (!fs.existsSync(p)) process.exit(0);
-            let g = fs.readFileSync(p, "utf8");
-            if (!g.includes("signingConfigs")) {
-              g = g.replace(/android\s*\{/, `android {\n    signingConfigs {\n        release {\n            storeFile file("signing/release.keystore")\n            storePassword System.getenv("RELEASE_STORE_PASSWORD")\n            keyAlias System.getenv("RELEASE_KEY_ALIAS")\n            keyPassword System.getenv("RELEASE_KEY_PASSWORD")\n        }\n    }\n`);
+          cat <<'GRADLE_SCRIPT' > scripts/patch-signing.mjs
+          import fs from 'node:fs';
+          const p = 'android/app/build.gradle';
+          if (fs.existsSync(p)) {
+            let g = fs.readFileSync(p, 'utf8');
+            if (!g.includes('signingConfigs')) {
+              g = g.replace(/android\s*\{/, 'android {\n    signingConfigs {\n        release {\n            storeFile file("signing/release.keystore")\n            storePassword System.getenv("RELEASE_STORE_PASSWORD")\n            keyAlias System.getenv("RELEASE_KEY_ALIAS")\n            keyPassword System.getenv("RELEASE_KEY_PASSWORD")\n        }\n    }\n');
             }
-            if (!g.includes("signingConfig signingConfigs.release")) {
-              g = g.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{)/, "$1\n            signingConfig signingConfigs.release");
+            if (!g.includes('signingConfig signingConfigs.release')) {
+              g = g.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{)/, '$1\n            signingConfig signingConfigs.release');
             }
-            fs.writeFileSync(p, g, "utf8");
-          '
+            fs.writeFileSync(p, g, 'utf8');
+          }
+          GRADLE_SCRIPT
+          node scripts/patch-signing.mjs
       - name: Build signed release AAB
         working-directory: android
         env:
@@ -222,7 +224,7 @@ jobs:
           node-version: '20'
       - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
