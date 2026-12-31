@@ -28,9 +28,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
 
-      - name: Install dependencies and build web assets
+      - name: Install dependencies and build web bundle
         run: |
           if [ -f package-lock.json ]; then
             npm ci --no-audit --no-fund
@@ -56,28 +55,36 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Prepare Capacitor Android project
+      - name: Prepare Android / Capacitor project
         run: |
           if [ -f capacitor.config.json ] || [ -f capacitor.config.ts ]; then
-            if [ ! -d android ]; then
-              npx cap add android
+            if [ ! -d android ] && [ ! -d android-soft ]; then
+              npx cap add android || true
             fi
-            npx cap sync android
+            if [ -d android ]; then
+              npx cap sync android || true
+            fi
           fi
 
-          if [ -d android-overrides ]; then
-            mkdir -p android/app/src/main/java/com/qwairah/soft
+          if [ -d android-overrides ] && [ -d android ]; then
             cp -rf android-overrides/. android/app/src/main/ 2>/dev/null || true
           fi
 
-      - name: Build Android APK
+      - name: Build APK
         run: |
-          if [ ! -d android ] || [ ! -f android/gradlew ]; then
-            echo "ERROR: android/gradlew not found."
+          GRADLE_DIR=""
+          if [ -f android/gradlew ]; then
+            GRADLE_DIR="android"
+          elif [ -f android-soft/gradlew ]; then
+            GRADLE_DIR="android-soft"
+          fi
+
+          if [ -z "$GRADLE_DIR" ]; then
+            echo "ERROR: No gradlew found in android/ or android-soft/"
             exit 1
           fi
 
-          cd android
+          cd "$GRADLE_DIR"
           chmod +x gradlew
           if [ "${{ inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease --stacktrace
@@ -89,15 +96,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qwairahsoft-q3-apk-${{ inputs.build_type || 'debug' }}
-          path: android/app/build/outputs/apk/**/*.apk
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android-soft/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
-      - name: Publish APK on manual dispatch
+      - name: Publish Release on manual run
         if: github.event_name == 'workflow_dispatch' && success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: q3-${{ github.run_number }}
           name: QwairahSoft Q3 Build #${{ github.run_number }}
-          files: android/app/build/outputs/apk/**/*.apk
+          files: |
+            android/app/build/outputs/apk/**/*.apk
+            android-soft/app/build/outputs/apk/**/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
