@@ -42,9 +42,6 @@ jobs:
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           fi
-      - name: Inventory repository files
-        run: |
-          find . -maxdepth 4 -not -path '*/.*' -not -path './node_modules*' | sort
       - name: Clean stale node_modules & install dependencies
         run: |
           rm -rf node_modules
@@ -53,7 +50,7 @@ jobs:
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
             chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
           fi
           if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
@@ -66,6 +63,10 @@ jobs:
             mkdir -p www/src
             cp -rf src/. www/src/ 2>/dev/null || true
           fi
+          if [ -d tools ]; then
+            mkdir -p www/tools
+            cp -rf tools/. www/tools/ 2>/dev/null || true
+          fi
       - name: Add Android platform
         run: |
           if [ ! -d android ]; then
@@ -74,30 +75,47 @@ jobs:
               npx cap add android
             fi
           fi
-      - name: Apply native overrides & repo assets
+      - name: Apply native overrides & android-soft sources
         run: |
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
-          if [ -d android-overrides ]; then
+          if [ -d android-overrides/src/main ]; then
             mkdir -p android/app/src/main
-            cp -rf android-overrides/. android/app/src/main/ 2>/dev/null || true
+            cp -rf android-overrides/src/main/. android/app/src/main/ 2>/dev/null || true
+          fi
+          if [ -d android-overrides/java ]; then
+            mkdir -p android/app/src/main/java/com/qwairah/soft
+            cp -rf android-overrides/java/. android/app/src/main/java/com/qwairah/soft/ 2>/dev/null || true
+          fi
+          if [ -d android-soft/app/src/main ]; then
+            mkdir -p android/app/src/main
+            cp -rf android-soft/app/src/main/. android/app/src/main/ 2>/dev/null || true
           fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
-            bash scripts/setup-android.sh
+            bash scripts/setup-android.sh || true
           elif [ -f setup-android.sh ]; then
             chmod +x setup-android.sh
-            bash setup-android.sh
+            bash setup-android.sh || true
           fi
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Pack build output & upload APK
+        run: |
+          if [ -f pack_build_to_download.sh ]; then
+            chmod +x pack_build_to_download.sh
+            bash pack_build_to_download.sh || true
+          fi
+          mkdir -p dist-apk
+          cp -f android/app/build/outputs/apk/debug/*.apk dist-apk/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
         with:
           name: qwairah-soft-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            dist-apk/*.zip
 
   build-aab:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'aab' || inputs.target == 'all'))
@@ -137,7 +155,7 @@ jobs:
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
             chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
           fi
           if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
@@ -149,6 +167,10 @@ jobs:
             mkdir -p www/src
             cp -rf src/. www/src/ 2>/dev/null || true
           fi
+          if [ -d tools ]; then
+            mkdir -p www/tools
+            cp -rf tools/. www/tools/ 2>/dev/null || true
+          fi
       - name: Add & sync Android
         run: |
           if [ ! -d android ]; then
@@ -159,16 +181,24 @@ jobs:
           fi
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
           npx cap sync android
-          if [ -d android-overrides ]; then
+          if [ -d android-overrides/src/main ]; then
             mkdir -p android/app/src/main
-            cp -rf android-overrides/. android/app/src/main/ 2>/dev/null || true
+            cp -rf android-overrides/src/main/. android/app/src/main/ 2>/dev/null || true
+          fi
+          if [ -d android-overrides/java ]; then
+            mkdir -p android/app/src/main/java/com/qwairah/soft
+            cp -rf android-overrides/java/. android/app/src/main/java/com/qwairah/soft/ 2>/dev/null || true
+          fi
+          if [ -d android-soft/app/src/main ]; then
+            mkdir -p android/app/src/main
+            cp -rf android-soft/app/src/main/. android/app/src/main/ 2>/dev/null || true
           fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
-            bash scripts/setup-android.sh
+            bash scripts/setup-android.sh || true
           elif [ -f setup-android.sh ]; then
             chmod +x setup-android.sh
-            bash setup-android.sh
+            bash setup-android.sh || true
           fi
       - name: Decode keystore & sign Gradle
         env:
@@ -230,22 +260,42 @@ jobs:
           SDKMGR=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMGR" ]; then
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           fi
-      - name: Build Activator APK
+      - name: Build Activator APK from tools/activation_generator
         run: |
-          cd activation-app
-          if [ -f ../public/activation_generator.html ]; then
-            mkdir -p www
-            cp ../public/activation_generator.html www/index.html
+          SRC_HTML="tools/activation_generator.html"
+          [ -f "$SRC_HTML" ] || SRC_HTML="tools/activation_generator.tpl.html"
+          if [ ! -f "$SRC_HTML" ]; then
+            echo "Activator HTML not found in tools/"
+            exit 1
           fi
           rm -rf node_modules
-          npm install
+          npm install --no-audit --no-fund
+          mkdir -p www
+          cp -f "$SRC_HTML" www/index.html
+          [ -f tools/Generator_Qwairah_soft.png ] && cp -f tools/Generator_Qwairah_soft.png www/ 2>/dev/null || true
           [ -d android ] || npx cap add android
           npx cap sync android
-          cd android && chmod +x gradlew && ./gradlew assembleDebug
-      - name: Upload Activator APK
-        uses: actions/upload-artifact@v4
+          python3 - <<'PY'
+from pathlib import Path
+import re
+for p in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+    if p.exists():
+        t = p.read_text(encoding="utf-8")
+        t = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.qwairah.generator"', t)
+        t = re.sub(r"applicationId\s+'[^']+'", 'applicationId "com.qwairah.generator"', t)
+        p.write_text(t, encoding="utf-8")
+s = Path("android/app/src/main/res/values/strings.xml")
+if s.exists():
+    t = s.read_text(encoding="utf-8")
+    t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\1مولد قويره سوفت\2', t)
+    s.write_text(t, encoding="utf-8")
+PY
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          mkdir -p dist-activator
+          cp -f app/build/outputs/apk/debug/app-debug.apk ../../dist-activator/QWAIRAH-ACTIVATOR.apk
+      - uses: actions/upload-artifact@v4
         with:
           name: qwairah-activator-apk
-          path: activation-app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: dist-activator/QWAIRAH-ACTIVATOR.apk
