@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -325,6 +326,7 @@ public class QwairahNativePlugin extends Plugin {
                     if (u != null) {
                         it.setType(mime);
                         it.putExtra(Intent.EXTRA_STREAM, u);
+                                it.setClipData(ClipData.newUri(getContext().getContentResolver(), name, u));
                         it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         grant(it, u, pkg);
                     } else {

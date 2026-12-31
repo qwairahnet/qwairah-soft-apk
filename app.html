@@ -1,0 +1,20 @@
+<div id="app" hidden>
+  <header class="appbar">
+    <div class="brand">
+      <div class="lg"><img data-logo alt="QWAIRAH SOFT"></div>
+      <h1 class="goldt" data-brand>قـويــره سوفت</h1>
+    </div>
+    <div class="abtn" id="top_actions">
+      <button class="btn gold sm" data-act="settings" onclick="go('settings')">⚙️ الإعدادات</button>
+      <button class="btn gold sm" data-act="share" onclick="shareApp()">📤 المشاركة</button>
+      <button class="btn orange sm" data-act="alerts" onclick="go('alerts')">🔔 التنبيهات</button>
+    </div>
+  </header>
+  <div class="strip" id="strip"></div>
+  <main id="view"></main>
+</div>
+<div id="bottombar" hidden>
+  <a id="bb_yt" class="bb-soc yt" href="https://www.youtube.com/@Qwairah" aria-label="YouTube" onclick="openExternal(this.href);return false"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></a>
+  <div id="bb_name"></div>
+  <a id="bb_tg" class="bb-soc tg" href="https://t.me/qwairah" aria-label="Telegram" onclick="openExternal(this.href);return false"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M9.9 15.6l-.4 5.6c.6 0 .8-.3 1.1-.6l2.7-2.6 5.6 4.1c1 .6 1.8.3 2.1-.9l3.8-17.8c.4-1.6-.6-2.2-1.6-1.8L1.6 9.8C0 10.4 0 11.3 1.3 11.7l5.7 1.8L20.2 5.2c.6-.4 1.2-.2.7.2L9.9 15.6z"/></svg></a>
+</div>
