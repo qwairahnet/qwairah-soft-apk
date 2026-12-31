@@ -46,10 +46,20 @@ jobs:
         run: |
           rm -rf node_modules
           npm install --no-audit --no-fund
-      - name: Build web bundle
+      - name: Add Android platform
         run: |
-          if [ -f build.mjs ]; then node build.mjs || true; fi
-          if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+      - name: Organize assets & build web bundle
+        run: |
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
+          fi
+          if [ -f build.mjs ]; then
+            node build.mjs || true
+          fi
           mkdir -p www dist
           [ -f index.html ] && cp -f index.html www/index.html || true
           for extra in patch.css splash.html status.json; do
@@ -63,42 +73,17 @@ jobs:
             mkdir -p www/tools
             cp -rf tools/. www/tools/ 2>/dev/null || true
           fi
-      - name: Add Android platform & organize assets
-        run: |
-          if [ ! -d android ]; then
-            if ! npx cap add android; then
-              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
-              npx cap add android
-            fi
-          fi
-          if [ -f scripts/organize-qwairah-assets.sh ]; then
-            chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh || true
-          fi
-      - name: Apply native overrides & android-soft sources
+      - name: Apply native overrides & sync Capacitor
         run: |
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
-          if [ -d android-overrides/src/main ]; then
-            mkdir -p android/app/src/main
-            cp -rf android-overrides/src/main/. android/app/src/main/ 2>/dev/null || true
-          fi
-          if [ -d android-overrides/java ]; then
-            mkdir -p android/app/src/main/java/com/qwairah/soft
-            cp -rf android-overrides/java/. android/app/src/main/java/com/qwairah/soft/ 2>/dev/null || true
-          fi
-          if [ -d android-soft/app/src/main ]; then
-            mkdir -p android/app/src/main
-            cp -rf android-soft/app/src/main/. android/app/src/main/ 2>/dev/null || true
-          fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
-            bash scripts/setup-android.sh || true
+            bash scripts/setup-android.sh
           elif [ -f setup-android.sh ]; then
             chmod +x setup-android.sh
-            bash setup-android.sh || true
+            bash setup-android.sh
           fi
-      - name: Sync Capacitor
-        run: npx cap sync android
+          npx cap sync android
       - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -151,10 +136,20 @@ jobs:
         run: |
           rm -rf node_modules
           npm install --no-audit --no-fund
-      - name: Build web bundle
+      - name: Add Android platform
         run: |
-          if [ -f build.mjs ]; then node build.mjs || true; fi
-          if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+      - name: Organize assets & build web
+        run: |
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
+          fi
+          if [ -f build.mjs ]; then
+            node build.mjs || true
+          fi
           mkdir -p www
           for extra in patch.css splash.html status.json; do
             [ -f "$extra" ] && cp -f "$extra" www/ 2>/dev/null || true
@@ -167,39 +162,17 @@ jobs:
             mkdir -p www/tools
             cp -rf tools/. www/tools/ 2>/dev/null || true
           fi
-      - name: Add & sync Android
+      - name: Apply native overrides & sync Capacitor
         run: |
-          if [ ! -d android ]; then
-            if ! npx cap add android; then
-              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
-              npx cap add android
-            fi
-          fi
-          if [ -f scripts/organize-qwairah-assets.sh ]; then
-            chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh || true
-          fi
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
-          npx cap sync android
-          if [ -d android-overrides/src/main ]; then
-            mkdir -p android/app/src/main
-            cp -rf android-overrides/src/main/. android/app/src/main/ 2>/dev/null || true
-          fi
-          if [ -d android-overrides/java ]; then
-            mkdir -p android/app/src/main/java/com/qwairah/soft
-            cp -rf android-overrides/java/. android/app/src/main/java/com/qwairah/soft/ 2>/dev/null || true
-          fi
-          if [ -d android-soft/app/src/main ]; then
-            mkdir -p android/app/src/main
-            cp -rf android-soft/app/src/main/. android/app/src/main/ 2>/dev/null || true
-          fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
-            bash scripts/setup-android.sh || true
+            bash scripts/setup-android.sh
           elif [ -f setup-android.sh ]; then
             chmod +x setup-android.sh
-            bash setup-android.sh || true
+            bash setup-android.sh
           fi
+          npx cap sync android
       - name: Decode keystore & sign Gradle
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
