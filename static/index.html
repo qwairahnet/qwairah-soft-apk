@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>قـويــره سوفت - QWAIRAH SOFT</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr 1fr;
+      gap: 14px;
+      align-items: center;
+      margin-top: 16px;
+    }
+    .side-col { display: flex; flex-direction: column; gap: 14px; }
+    .icon-tile {
+      background: linear-gradient(145deg, #074f2b, #032615);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 14px 10px;
+      text-align: center;
+      text-decoration: none;
+      color: #fff;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.45);
+      transition: transform 0.18s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-tile:hover { transform: translateY(-3px); border-color: #fff; }
+    .icon-tile .ico { font-size: 2rem; color: var(--gold); }
+    .icon-tile .lbl { font-weight: 800; font-size: 0.98rem; color: #fff; }
+    .center-hub {
+      text-align: center;
+      padding: 20px 12px;
+      border: 2px dashed rgba(255,215,0,0.5);
+      border-radius: 24px;
+      background: rgba(2, 26, 14, 0.65);
+    }
+    .center-hub h1 { color: var(--gold); margin: 8px 0 2px; font-size: 1.5rem; }
+    .center-hub p { color: #d8f3dc; margin: 0 0 12px; font-size: 0.85rem; }
+    .bottom-dock {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+    }
+    @media (max-width: 720px) {
+      .dashboard-grid { grid-template-columns: 1fr 1fr; }
+      .center-hub { grid-column: span 2; order: -1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">
+      <span>⚖️ قـويــره سوفت | QWAIRAH SOFT</span>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span id="licBadge" class="badge-gold en-num">100 / 100</span>
+      <a href="/pages/settings.html" class="btn-gold" style="text-decoration:none;">⚙️ الإعدادات</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="dashboard-grid">
+      <!-- العمود الأيمن -->
+      <div class="side-col">
+        <a href="/pages/accounts.html" class="icon-tile">
+          <div class="ico">👥</div>
+          <div class="lbl">الحسابات ودليل الحسابات</div>
+        </a>
+        <a href="/pages/vouchers.html?type=receipt" class="icon-tile">
+          <div class="ico">📥</div>
+          <div class="lbl">سند قبض</div>
+        </a>
+        <a href="/pages/vouchers.html?type=payment" class="icon-tile">
+          <div class="ico">📤</div>
+          <div class="lbl">سند صرف</div>
+        </a>
+        <a href="/pages/journal.html" class="icon-tile">
+          <div class="ico">📒</div>
+          <div class="lbl">قيد يومي مستقل</div>
+        </a>
+      </div>
+
+      <!-- المنتصف -->
+      <div class="center-hub">
+        <div style="font-size:3.2rem;">🏛️</div>
+        <h1 id="compTitle">قـويــره سوفت</h1>
+        <p id="compSub">نظام المحاسبة والمخازن المتكامل</p>
+        <div id="clockBox" class="en-num" style="color:var(--gold); font-weight:700; margin-bottom:10px;"></div>
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+          <a href="/pages/fx.html" class="btn-outline" style="text-decoration:none;">💱 مصارفة العملات</a>
+          <a href="/pages/settings.html" class="btn-gold" style="text-decoration:none;">⚙️ جميع الإعدادات</a>
+        </div>
+      </div>
+
+      <!-- العمود الأيسر -->
+      <div class="side-col">
+        <a href="/pages/invoices.html?type=sale" class="icon-tile">
+          <div class="ico">🧾</div>
+          <div class="lbl">فاتورة مبيعات</div>
+        </a>
+        <a href="/pages/invoices.html?type=purchase" class="icon-tile">
+          <div class="ico">🛒</div>
+          <div class="lbl">فاتورة مشتريات</div>
+        </a>
+        <a href="/pages/inventory_ops.html" class="icon-tile">
+          <div class="ico">📦</div>
+          <div class="lbl">العمليات المخزنية</div>
+        </a>
+        <a href="/pages/items.html" class="icon-tile">
+          <div class="ico">🏷️</div>
+          <div class="lbl">الأصناف والمخازن</div>
+        </a>
+      </div>
+    </div>
+
+    <!-- الصف السفلي -->
+    <div class="bottom-dock">
+      <a href="/pages/reports.html" class="icon-tile">
+        <div class="ico">📊</div>
+        <div class="lbl">التقارير والكشوفات</div>
+      </a>
+      <a href="/pages/currencies.html" class="icon-tile">
+        <div class="ico">💰</div>
+        <div class="lbl">العملات والصرف</div>
+      </a>
+      <a href="/pages/invoices.html?type=quote" class="icon-tile">
+        <div class="ico">📋</div>
+        <div class="lbl">عروض الأسعار والطلبات</div>
+      </a>
+      <a href="/pages/settings.html" class="icon-tile">
+        <div class="ico">⚙️</div>
+        <div class="lbl">الإعدادات والنسخ الاحتياطي</div>
+      </a>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    function tickClock() {
+      const now = new Date();
+      document.getElementById('clockBox').textContent = now.toLocaleString('en-US');
+    }
+    setInterval(tickClock, 1000);
+    tickClock();
+
+    loadAppTheme().then(s => {
+      if (s.company_name) document.getElementById('compTitle').textContent = s.company_name;
+      if (s.company_address) document.getElementById('compSub').textContent = s.company_address;
+      if (s._license) {
+        const l = s._license;
+        document.getElementById('licBadge').textContent = l.is_activated
+          ? 'مفعّل بالكامل ✓'
+          : `متبقي ${l.remaining} / ${l.trial_limit}`;
+      }
+    });
+  </script>
+</body>
+</html>

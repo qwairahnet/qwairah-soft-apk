@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>دليل الحسابات والحسابات الفرعية - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">👥 دليل الحسابات والحسابات الفرعية</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <h3 style="color:var(--gold); margin-top:0;">➕ إضافة حساب جديد (رقم تلقائي 9 أرقام دون تكرار)</h3>
+      <div class="grid-3">
+        <div>
+          <label>الحساب الرئيسي</label>
+          <select id="main_type" onchange="syncSubTypes()">
+            <option value="الاصول">الاصول</option>
+            <option value="الخصوم">الخصوم</option>
+            <option value="المصروفات">المصروفات</option>
+            <option value="الايرادات">الايرادات</option>
+          </select>
+        </div>
+        <div>
+          <label>الحساب الفرعي</label>
+          <select id="sub_type" onchange="syncBranchTypes()"></select>
+        </div>
+        <div>
+          <label>نوع الحساب الفرعي</label>
+          <select id="branch_type"></select>
+        </div>
+        <div><label>اسم الحساب (فريد)</label><input id="acc_name" placeholder="مثال: عميل محمد..." /></div>
+        <div>
+          <label>العملة الافتراضية للحساب</label>
+          <select id="currency_code"></select>
+        </div>
+        <div><label>رقم الجوال / الهاتف</label><input id="phone" class="en-num" placeholder="77xxxxxxx" /></div>
+        <div><label>العنوان</label><input id="address" /></div>
+        <div><label>الأقارب / الكفيل</label><input id="relatives" /></div>
+        <div><label>الحد الائتماني</label><input id="credit_limit" type="number" class="en-num" value="0" /></div>
+      </div>
+      <div style="display:flex; gap:16px; margin-top:10px; flex-wrap:wrap;">
+        <label><input type="checkbox" id="notify_whatsapp" checked /> إشعار واتساب</label>
+        <label><input type="checkbox" id="notify_sms" /> إشعار SMS</label>
+        <label><input type="checkbox" id="notify_telegram" /> إشعار تيليجرام</label>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn-gold" onclick="createAccount()">💾 حفظ الحساب وترقيمه تلقائياً</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+        <h3 style="color:var(--gold); margin:0;">📋 كشف الحسابات المسجلة</h3>
+        <div style="display:flex; gap:8px;">
+          <select id="filterBranch" onchange="loadAccounts()">
+            <option value="">كل التصنيفات</option>
+            <option value="العملاء">العملاء</option>
+            <option value="الموردون">الموردون</option>
+            <option value="الصناديق">الصناديق</option>
+            <option value="البنوك">البنوك</option>
+            <option value="الارباح والخسائر">الارباح والخسائر</option>
+          </select>
+          <input id="searchQ" placeholder="بحث بالاسم أو الرقم..." oninput="loadAccounts()" />
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>رقم الحساب</th>
+            <th>اسم الحساب</th>
+            <th>التصنيف الفرعي</th>
+            <th>العملة</th>
+            <th>الرصيد</th>
+            <th>الجوال</th>
+          </tr>
+        </thead>
+        <tbody id="accTable"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    const TREE = {
+      "الاصول": {
+        "اصول ثابتة": ["اصول ثابتة"],
+        "اصول متداولة": ["الصناديق", "البنوك", "العملاء", "اخرى", "المخزون"]
+      },
+      "الخصوم": {
+        "حقوق الملكية": ["رأس المال", "الارباح والخسائر", "المسحوبات", "المساهمين"],
+        "التزامات متداولة": ["الموردون", "دائنة اخرى"],
+        "التزامات ثابتة": ["التزامات ثابتة"]
+      },
+      "المصروفات": {
+        "تكاليف المبيعات": ["تكاليف إنتاج", "مردودات مبيعات", "الخصم المسموح به", "تسوية المخزون", "الاصناف التالفة", "تكلفة المبيعات"],
+        "مصاريف النشاط": ["مصاريف النشاط"],
+        "مصاريف عمومية وادارية": ["مصاريف عمومية وادارية"],
+        "مصاريف اخرى": ["مصاريف اخرى"]
+      },
+      "الايرادات": {
+        "المبيعات": ["المبيعات", "مردودات مشتريات", "الخصم المكتسب"],
+        "ايرادات اخرى": ["فوارق بيع وشراء العملات"]
+      }
+    };
+    function syncSubTypes() {
+      const m = document.getElementById('main_type').value;
+      const subs = Object.keys(TREE[m] || {});
+      document.getElementById('sub_type').innerHTML = subs.map(s => `<option value="${s}">${s}</option>`).join('');
+      syncBranchTypes();
+    }
+    function syncBranchTypes() {
+      const m = document.getElementById('main_type').value;
+      const s = document.getElementById('sub_type').value;
+      const branches = (TREE[m] && TREE[m][s]) || [];
+      document.getElementById('branch_type').innerHTML = branches.map(b => `<option value="${b}">${b}</option>`).join('');
+    }
+    async function loadCurrencies() {
+      const res = await fetch('/api/currencies');
+      const rows = await res.json();
+      document.getElementById('currency_code').innerHTML = rows.map(c => `<option value="${c.code}">${c.name} (${c.code})</option>`).join('');
+    }
+    async function createAccount() {
+      const payload = {
+        main_type: document.getElementById('main_type').value,
+        sub_type: document.getElementById('sub_type').value,
+        branch_type: document.getElementById('branch_type').value,
+        name: document.getElementById('acc_name').value,
+        currency_code: document.getElementById('currency_code').value,
+        phone: document.getElementById('phone').value,
+        address: document.getElementById('address').value,
+        relatives: document.getElementById('relatives').value,
+        credit_limit: document.getElementById('credit_limit').value,
+        notify_whatsapp: document.getElementById('notify_whatsapp').checked,
+        notify_sms: document.getElementById('notify_sms').checked,
+        notify_telegram: document.getElementById('notify_telegram').checked
+      };
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      if (d.status === 'ok') {
+        alert(`✅ تم حفظ الحساب برقم: ${d.account_number}`);
+        document.getElementById('acc_name').value = '';
+        loadAccounts();
+      } else alert(d.message);
+    }
+    async function loadAccounts() {
+      const b = document.getElementById('filterBranch').value;
+      const q = document.getElementById('searchQ').value;
+      const res = await fetch(`/api/accounts?branch_type=${encodeURIComponent(b)}&q=${encodeURIComponent(q)}`);
+      const rows = await res.json();
+      document.getElementById('accTable').innerHTML = rows.map(r => `
+        <tr>
+          <td class="en-num">${r.account_number}</td>
+          <td><strong>${r.name}</strong></td>
+          <td>${r.branch_type}</td>
+          <td class="en-num">${r.currency_code}</td>
+          <td class="en-num" style="color:var(--gold); font-weight:800;">${fmtEn(r.balance)}</td>
+          <td class="en-num">${r.phone || ''}</td>
+        </tr>
+      `).join('');
+    }
+    syncSubTypes();
+    loadCurrencies();
+    loadAccounts();
+  </script>
+</body>
+</html>

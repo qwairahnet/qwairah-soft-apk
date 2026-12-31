@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>العمليات المخزنية - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">📦 العمليات المخزنية (توريد / صرف / تسوية)</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div>
+          <label>نوع العملية المخزنية</label>
+          <select id="doc_type">
+            <option value="stock_in">أمر توريد مخزني (+)</option>
+            <option value="stock_out">أمر صرف مخزني (-)</option>
+            <option value="stock_adjust">تسوية جردية (+/-)</option>
+          </select>
+        </div>
+        <div><label>الصنف</label><select id="item_id"></select></div>
+        <div><label>الكمية</label><input id="qty" type="number" class="en-num" value="1" /></div>
+        <div style="grid-column: span 3;"><label>البيان</label><input id="statement" /></div>
+      </div>
+      <div style="margin-top:14px;"><button class="btn-gold" onclick="saveStockOp()">💾 تنفيذ العملية المخزنية</button></div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    fetch('/api/items').then(r => r.json()).then(rows => {
+      document.getElementById('item_id').innerHTML = rows.map(i => `<option value="${i.id}">${i.name} (المتوفر: ${i.stock_qty})</option>`).join('');
+    });
+    async function saveStockOp() {
+      const sel = document.getElementById('item_id');
+      const res = await fetch('/api/documents', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          doc_type: document.getElementById('doc_type').value,
+          doc_no: 1,
+          statement: document.getElementById('statement').value,
+          lines: [{ item_id: sel.value, item_name: sel.options[sel.selectedIndex]?.text, qty: document.getElementById('qty').value, price: 0 }]
+        })
+      });
+      const d = await res.json();
+      alert(d.status === 'ok' ? '✅ تم تحديث رصيد المخزون' : d.message);
+    }
+  </script>
+</body>
+</html>

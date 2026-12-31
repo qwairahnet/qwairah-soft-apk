@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مصارفة العملات - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">💱 مصارفة العملات على الحساب</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div><label>الحساب المراد المصارفة له</label><select id="account_id"></select></div>
+        <div><label>المبلغ الأصلي</label><input id="total" type="number" class="en-num" oninput="calcFx()" /></div>
+        <div><label>من عملة</label><select id="currency_code" onchange="calcFx()"></select></div>
+        <div><label>إلى عملة</label><select id="to_currency_code" onchange="calcFx()"></select></div>
+        <div><label>المقابل بعد المصارفة</label><input id="convertedBox" readonly class="en-num" /></div>
+        <div><label>البيان</label><input id="statement" value="سند مصارفة عملات" /></div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="btn-gold" onclick="saveFx()">💾 تنفيذ المصارفة وترحيل الفارق</button>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    async function initFx() {
+      const [aRes, cRes] = await Promise.all([fetch('/api/accounts'), fetch('/api/currencies')]);
+      const accs = await aRes.json();
+      const curs = await cRes.json();
+      document.getElementById('account_id').innerHTML = accs.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      const cOpts = curs.map(c => `<option value="${c.code}" data-rate="${c.rate}">${c.name} (${c.code})</option>`).join('');
+      document.getElementById('currency_code').innerHTML = cOpts;
+      document.getElementById('to_currency_code').innerHTML = cOpts;
+    }
+    function calcFx() {
+      const amt = Number(document.getElementById('total').value || 0);
+      const s1 = document.getElementById('currency_code');
+      const s2 = document.getElementById('to_currency_code');
+      const r1 = Number(s1.options[s1.selectedIndex]?.getAttribute('data-rate') || 1);
+      const r2 = Number(s2.options[s2.selectedIndex]?.getAttribute('data-rate') || 1);
+      document.getElementById('convertedBox').value = fmtEn(amt * (r1 / r2));
+    }
+    async function saveFx() {
+      const s1 = document.getElementById('currency_code');
+      const s2 = document.getElementById('to_currency_code');
+      const r1 = Number(s1.options[s1.selectedIndex]?.getAttribute('data-rate') || 1);
+      const r2 = Number(s2.options[s2.selectedIndex]?.getAttribute('data-rate') || 1);
+      const res = await fetch('/api/documents', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          doc_type: 'fx',
+          doc_no: 1,
+          account_id: document.getElementById('account_id').value,
+          total: document.getElementById('total').value,
+          currency_code: s1.value,
+          exchange_rate: r1,
+          to_currency_code: s2.value,
+          to_exchange_rate: r2,
+          statement: document.getElementById('statement').value
+        })
+      });
+      const d = await res.json();
+      alert(d.status === 'ok' ? '✅ تم تنفيذ عملية المصارفة' : d.message);
+    }
+    initFx();
+  </script>
+</body>
+</html>

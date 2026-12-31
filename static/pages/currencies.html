@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إدارة العملات - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">💰 العملات وأسعار الصرف</div>
+    <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div><label>رمز العملة (مثال: USD)</label><input id="code" class="en-num" /></div>
+        <div><label>اسم العملة</label><input id="name" /></div>
+        <div><label>سعر الصرف مقابل العملة الرسمية</label><input id="rate" type="number" class="en-num" /></div>
+      </div>
+      <div style="margin-top:12px;"><button class="btn-gold" onclick="addCurrency()">💾 إضافة عملة</button></div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>الرمز</th><th>العملة</th><th>سعر الصرف</th><th>تحديث السعر</th></tr></thead>
+        <tbody id="curTable"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    async function loadCurs() {
+      const res = await fetch('/api/currencies');
+      const rows = await res.json();
+      document.getElementById('curTable').innerHTML = rows.map(c => `
+        <tr>
+          <td class="en-num">${c.code}</td>
+          <td>${c.name} ${c.is_official ? '<span class="badge-gold">رسمية</span>' : ''}</td>
+          <td><input type="number" id="r_${c.id}" value="${c.rate}" class="en-num" /></td>
+          <td><button class="btn-gold" onclick="updCur(${c.id}, '${c.code}', '${c.name}')">تحديث</button></td>
+        </tr>
+      `).join('');
+    }
+    async function addCurrency() {
+      const res = await fetch('/api/currencies', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ code: document.getElementById('code').value, name: document.getElementById('name').value, rate: document.getElementById('rate').value })
+      });
+      const d = await res.json();
+      if (d.status === 'ok') loadCurs(); else alert(d.message);
+    }
+    async function updCur(id, code, name) {
+      const rate = document.getElementById(`r_${id}`).value;
+      await fetch('/api/currencies', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ id, code, name, rate })
+      });
+      alert('✅ تم تحديث سعر الصرف');
+    }
+    loadCurs();
+  </script>
+</body>
+</html>

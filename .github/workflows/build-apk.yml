@@ -1,0 +1,90 @@
+name: Build Qwairah Soft APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install system dependencies (including libtool & autotools)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            git zip unzip autoconf automake libtool libltdl-dev pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 \
+            cmake libffi-dev libssl-dev clang lld make
+
+      - name: Install Buildozer and Cython
+        run: |
+          pip install --upgrade pip setuptools wheel
+          pip install buildozer cython==0.29.36
+
+      - name: Prepare Android SDK & build-tools
+        run: |
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/tools/bin"
+          cd "$SDK_DIR/cmdline-tools"
+          curl -fSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip
+          rm -rf latest cmdline-tools.zip
+          if [ -d "cmdline-tools" ]; then
+            mv cmdline-tools latest
+          fi
+          yes | ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" --licenses
+          ./latest/bin/sdkmanager --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "platforms;android-33" \
+            "build-tools;33.0.2"
+          ln -sf "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "$SDK_DIR/tools/bin/sdkmanager"
+
+      - name: Clean stale buildozer platform artifacts
+        run: |
+          rm -rf .buildozer/android/platform/build-* bin
+
+      - name: Build Android APK
+        env:
+          ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROIDSDK: /home/runner/.buildozer/android/platform/android-sdk
+          ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
+          ACLOCAL_PATH: /usr/share/aclocal
+        run: |
+          set -o pipefail
+          if buildozer -v android debug 2>&1 | tee build.log; then
+            exit 0
+          fi
+
+          if grep -q "LT_SYS_SYMBOL_USCORE" build.log; then
+            echo "Detected LT_SYS_SYMBOL_USCORE in libffi; running libtoolize and retrying..."
+            find .buildozer -path "*/libffi*/autogen.sh" -exec sh -c '
+              d=$(dirname "$1")
+              (cd "$d" && libtoolize --force --copy && autoreconf -fiv) || true
+            ' _ {} \;
+            buildozer -v android debug 2>&1 | tee -a build.log
+          else
+            tail -n 65 build.log
+            exit 1
+          fi
+
+      - name: Upload APK Artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwairahsoft-debug-apk
+          path: bin/*.apk

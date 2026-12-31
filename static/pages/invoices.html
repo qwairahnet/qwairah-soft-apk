@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الفواتير وعروض الأسعار - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title" id="pageTitle">🧾 فاتورة مبيعات</div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-outline" onclick="window.print()">🖨️ طباعة</button>
+      <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+    </div>
+  </header>
+  <div class="container">
+    <div class="card">
+      <div class="grid-3">
+        <div>
+          <label>نوع المستند</label>
+          <select id="doc_type" onchange="refreshDocNo()">
+            <option value="sale">فاتورة مبيعات</option>
+            <option value="purchase">فاتورة مشتريات</option>
+            <option value="quote">عرض سعر (لا يؤثر على الرصيد)</option>
+            <option value="po">طلب شراء (لا يؤثر على الرصيد)</option>
+          </select>
+        </div>
+        <div><label>رقم الفاتورة</label><input id="doc_no" type="number" class="en-num" /></div>
+        <div>
+          <label>طريقة الدفع</label>
+          <select id="pay_mode">
+            <option value="آجل">آجل</option>
+            <option value="نقداً">نقداً</option>
+            <option value="تحويل">تحويل</option>
+          </select>
+        </div>
+        <div><label>اسم العميل / المورد</label><select id="account_id"></select></div>
+        <div><label>العملة</label><select id="currency_code"></select></div>
+        <div><label>التاريخ</label><input id="doc_date" type="datetime-local" class="en-num" /></div>
+      </div>
+      <div style="margin-top:8px;">
+        <label><input type="checkbox" id="is_return" /> مردود (مرتجع فاتورة)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="color:var(--gold); margin:0;">📦 أصناف الفاتورة</h3>
+        <button class="btn-gold" onclick="addLine()">+ إضافة صنف</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>حذف</th></tr>
+        </thead>
+        <tbody id="linesBody"></tbody>
+      </table>
+      <div class="grid-3" style="margin-top:12px;">
+        <div><label>الخصم</label><input id="discount" type="number" class="en-num" value="0" oninput="calcTotals()" /></div>
+        <div><label>مصاريف إضافية</label><input id="extra_fees" type="number" class="en-num" value="0" oninput="calcTotals()" /></div>
+        <div><label>المبلغ المسدد</label><input id="paid_amount" type="number" class="en-num" value="0" oninput="calcTotals()" /></div>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:20px; flex-wrap:wrap; font-weight:800; color:var(--gold);">
+        <div>الصافي النهائي: <span id="netTotal" class="en-num">0</span></div>
+        <div>المتبقي آجل: <span id="remDue" class="en-num">0</span></div>
+      </div>
+      <div style="margin-top:10px;"><label>ملاحظات / بيان</label><input id="statement" /></div>
+      <div style="margin-top:14px;">
+        <button class="btn-gold" onclick="saveInvoice()">💾 حفظ الفاتورة وترحيلها</button>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    let itemsList = [];
+    const params = new URLSearchParams(location.search);
+    if (params.get('type')) document.getElementById('doc_type').value = params.get('type');
+    document.getElementById('doc_date').value = new Date().toISOString().slice(0,16);
+
+    async function initPage() {
+      const [accRes, curRes, itmRes] = await Promise.all([
+        fetch('/api/accounts'), fetch('/api/currencies'), fetch('/api/items')
+      ]);
+      const accs = await accRes.json();
+      const curs = await curRes.json();
+      itemsList = await itmRes.json();
+      document.getElementById('account_id').innerHTML = accs.map(a => `<option value="${a.id}">${a.name} (${a.account_number})</option>`).join('');
+      document.getElementById('currency_code').innerHTML = curs.map(c => `<option value="${c.code}" data-rate="${c.rate}">${c.name} (${c.code})</option>`).join('');
+      refreshDocNo();
+      addLine();
+    }
+    async function refreshDocNo() {
+      const dt = document.getElementById('doc_type').value;
+      const names = { sale:'🧾 فاتورة مبيعات', purchase:'🛒 فاتورة مشتريات', quote:'📋 عرض سعر', po:'📑 طلب شراء' };
+      document.getElementById('pageTitle').textContent = names[dt] || 'فاتورة';
+      const res = await fetch(`/api/next-doc-no?doc_type=${dt}`);
+      const d = await res.json();
+      document.getElementById('doc_no').value = d.next_no;
+    }
+    function addLine() {
+      const tr = document.createElement('tr');
+      const opts = `<option value="">-- اختر صنفاً أو اكتب --</option>` + itemsList.map(i => `<option value="${i.id}" data-price="${i.sell_price}">${i.name}</option>`).join('');
+      tr.innerHTML = `
+        <td><select class="itm-sel" onchange="onPickItem(this)">${opts}</select></td>
+        <td><input type="number" class="qty-in en-num" value="1" oninput="calcTotals()" /></td>
+        <td><input type="number" class="prc-in en-num" value="0" oninput="calcTotals()" /></td>
+        <td class="row-tot en-num">0</td>
+        <td><button type="button" class="btn-outline" onclick="this.closest('tr').remove(); calcTotals();">✕</button></td>
+      `;
+      document.getElementById('linesBody').appendChild(tr);
+    }
+    function onPickItem(sel) {
+      const opt = sel.options[sel.selectedIndex];
+      const prc = opt.getAttribute('data-price') || 0;
+      sel.closest('tr').querySelector('.prc-in').value = prc;
+      calcTotals();
+    }
+    function calcTotals() {
+      let sub = 0;
+      document.querySelectorAll('#linesBody tr').forEach(tr => {
+        const q = Number(tr.querySelector('.qty-in').value || 0);
+        const p = Number(tr.querySelector('.prc-in').value || 0);
+        const t = q * p;
+        tr.querySelector('.row-tot').textContent = fmtEn(t);
+        sub += t;
+      });
+      const disc = Number(document.getElementById('discount').value || 0);
+      const fees = Number(document.getElementById('extra_fees').value || 0);
+      const paid = Number(document.getElementById('paid_amount').value || 0);
+      const net = Math.max(0, sub - disc + fees);
+      document.getElementById('netTotal').textContent = fmtEn(net);
+      document.getElementById('remDue').textContent = fmtEn(Math.max(0, net - paid));
+    }
+    async function saveInvoice() {
+      const lines = [];
+      document.querySelectorAll('#linesBody tr').forEach(tr => {
+        const sel = tr.querySelector('.itm-sel');
+        const qty = Number(tr.querySelector('.qty-in').value || 0);
+        const price = Number(tr.querySelector('.prc-in').value || 0);
+        if (qty > 0) {
+          lines.push({
+            item_id: sel.value || null,
+            item_name: sel.options[sel.selectedIndex]?.text || 'صنف',
+            qty, price
+          });
+        }
+      });
+      const curSel = document.getElementById('currency_code');
+      const rate = Number(curSel.options[curSel.selectedIndex]?.getAttribute('data-rate') || 1);
+      const payload = {
+        doc_type: document.getElementById('doc_type').value,
+        doc_no: document.getElementById('doc_no').value,
+        pay_mode: document.getElementById('pay_mode').value,
+        is_return: document.getElementById('is_return').checked,
+        account_id: document.getElementById('account_id').value || null,
+        currency_code: curSel.value,
+        exchange_rate: rate,
+        discount: document.getElementById('discount').value,
+        extra_fees: document.getElementById('extra_fees').value,
+        paid_amount: document.getElementById('paid_amount').value,
+        doc_date: document.getElementById('doc_date').value,
+        statement: document.getElementById('statement').value,
+        lines
+      };
+      const res = await fetch('/api/documents', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      if (d.status === 'ok') {
+        alert('✅ تم حفظ الفاتورة وترحيلها بنجاح');
+        refreshDocNo();
+      } else alert(d.message);
+    }
+    initPage();
+  </script>
+</body>
+</html>

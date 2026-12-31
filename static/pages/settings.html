@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الإعدادات الشاملة - قـويــره سوفت</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .sec-btn {
+      background: #032615;
+      border: 1.5px solid rgba(255,215,0,0.45);
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 8px;
+      text-align: center;
+      cursor: pointer;
+      font-weight: 800;
+      transition: 0.2s;
+    }
+    .sec-btn.active, .sec-btn:hover {
+      background: linear-gradient(180deg, #ffe44d, #d4af37);
+      color: #042b18;
+      border-color: #fff;
+    }
+    .sec-btn .ico { font-size: 1.6rem; display: block; margin-bottom: 4px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    #sigCanvas {
+      background: #ffffff;
+      border: 2px solid var(--gold);
+      border-radius: 12px;
+      touch-action: none;
+      cursor: crosshair;
+      width: 100%;
+      max-width: 420px;
+      height: 170px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-title">⚙️ إعدادات النظام الشاملة</div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-gold" onclick="saveAllSettings()">💾 حفظ جميع الإعدادات</button>
+      <a href="/" class="btn-outline" style="text-decoration:none;">🏠 الرئيسية</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- شبكة أيقونات أقسام الإعدادات العشرة -->
+    <div class="settings-grid">
+      <div class="sec-btn active" onclick="openTab('p1', this)"><span class="ico">👤</span>1. البيانات الشخصية</div>
+      <div class="sec-btn" onclick="openTab('p2', this)"><span class="ico">🖨️</span>2. خيارات الطباعة</div>
+      <div class="sec-btn" onclick="openTab('p3', this)"><span class="ico">🔐</span>3. الأمان والتفعيل</div>
+      <div class="sec-btn" onclick="openTab('p4', this)"><span class="ico">🗂️</span>4. التصنيفات</div>
+      <div class="sec-btn" onclick="openTab('p5', this)"><span class="ico">📦</span>5. مجموعة الصنف</div>
+      <div class="sec-btn" onclick="openTab('p6', this)"><span class="ico">⚖️</span>6. وحدات القياس</div>
+      <div class="sec-btn" onclick="openTab('p7', this)"><span class="ico">☁️</span>7. حفظ البيانات (.db)</div>
+      <div class="sec-btn" onclick="openTab('p8', this)"><span class="ico">🔔</span>8. خيارات الإشعارات</div>
+      <div class="sec-btn" onclick="openTab('p9', this)"><span class="ico">🛠️</span>9. خيارات أخرى</div>
+      <div class="sec-btn" onclick="openTab('p10', this)"><span class="ico">📅</span>10. تاريخ التجديد</div>
+    </div>
+
+    <!-- 1. البيانات الشخصية -->
+    <div id="p1" class="card panel active">
+      <h3 style="color:var(--gold); margin-top:0;">👤 البيانات الشخصية والهوية</h3>
+      <div class="grid-2">
+        <div><label>الاسم (عربي)</label><input id="company_name" /></div>
+        <div><label>Name (English)</label><input id="company_name_en" class="en-num" /></div>
+        <div><label>العنوان (عربي)</label><input id="company_address" /></div>
+        <div><label>Address (English - أسفل العنوان)</label><input id="company_address_en" class="en-num" /></div>
+        <div><label>رقم الجوال / الهاتف</label><input id="company_phone" class="en-num" /></div>
+        <div><label>البريد الإلكتروني</label><input id="company_email" class="en-num" /></div>
+      </div>
+      <div style="margin-top:12px;">
+        <label>نموذج المصادقة على الحساب</label>
+        <textarea id="auth_template" rows="2"></textarea>
+      </div>
+      <div class="grid-2" style="margin-top:14px;">
+        <div>
+          <label>تغيير الشعار (اختيار صورة من ملفات الجوال)</label>
+          <input type="file" accept="image/*" onchange="handleLogoUpload(event)" />
+          <img id="logoPreview" style="max-height:90px; margin-top:8px; border-radius:10px; display:none;" />
+        </div>
+        <div>
+          <label>تغيير التوقيع (ارسم توقيعك بالخط الأسود على الصفحة البيضاء)</label>
+          <canvas id="sigCanvas" width="420" height="170"></canvas>
+          <div style="margin-top:6px; display:flex; gap:8px;">
+            <button type="button" class="btn-outline" onclick="clearSignature()">مسح التوقيع</button>
+            <button type="button" class="btn-gold" onclick="captureSignature()">اعتماد الرسم</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. خيارات الطباعة -->
+    <div id="p2" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">🖨️ خيارات الطباعة والتنسيق</h3>
+      <div class="grid-2">
+        <div class="switch-row"><span>إظهار البيانات أعلى الصفحة</span><input type="checkbox" id="print_show_header" /></div>
+        <div class="switch-row"><span>طباعة الفاتورة الإلكترونية</span><input type="checkbox" id="print_einvoice" /></div>
+        <div class="switch-row"><span>طباعة البيانات تصاعدياً</span><input type="checkbox" id="print_ascending" /></div>
+        <div class="switch-row"><span>إظهار التاريخ</span><input type="checkbox" id="print_show_date" /></div>
+        <div class="switch-row"><span>طباعة الحساب بجميع العملات (وإلا بالعملة المحددة)</span><input type="checkbox" id="print_all_currencies" /></div>
+        <div class="switch-row"><span>إظهار رصيد الحساب أسفل السند</span><input type="checkbox" id="show_balance_on_voucher" /></div>
+        <div class="switch-row"><span>تفقيط الأرقام</span><input type="checkbox" id="tafqeet_numbers" /></div>
+        <div class="switch-row"><span>إخفاء عمود المستند في الكشف</span><input type="checkbox" id="hide_doc_col" /></div>
+        <div class="switch-row"><span>إجمالي العمليات أسفل الحساب</span><input type="checkbox" id="show_totals_bottom" /></div>
+        <div class="switch-row"><span>طباعة كل فاتورة في صفحة</span><input type="checkbox" id="one_invoice_per_page" /></div>
+        <div class="switch-row"><span>طباعة التوقيع في الفواتير</span><input type="checkbox" id="print_signature_on_invoice" /></div>
+      </div>
+      <div class="grid-3" style="margin-top:12px;">
+        <div><label>عدد الأسطر أعلى الصفحة</label><input type="number" id="print_top_rows" class="en-num" /></div>
+        <div><label>تسمية (مدين)</label><input id="label_debit" /></div>
+        <div><label>تسمية (دائن)</label><input id="label_credit" /></div>
+        <div><label>حجم الخط بعد الطباعة</label><input type="number" id="print_font_size" class="en-num" /></div>
+        <div><label>لون الخط بعد الطباعة</label><input type="color" id="print_font_color" /></div>
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <div><label>ملاحظة أسفل كشف الحساب (تظهر للعميل)</label><textarea id="statement_footer_note" rows="2"></textarea></div>
+        <div><label>ملاحظة أسفل الفاتورة (تظهر للعميل)</label><textarea id="invoice_footer_note" rows="2"></textarea></div>
+      </div>
+    </div>
+
+    <!-- 3. خيارات الأمان والتفعيل -->
+    <div id="p3" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">🔐 خيارات الأمان والتفعيل (حد التجربة 100 عملية)</h3>
+      <div class="grid-2">
+        <div class="switch-row"><span>تفعيل كلمة السر عند الدخول</span><input type="checkbox" id="password_enabled" /></div>
+        <div><label>تعيين كلمة السر (الافتراضي 735162242)</label><input id="app_password" class="en-num" /></div>
+      </div>
+      <hr style="border-color:rgba(255,215,0,0.3); margin:14px 0;" />
+      <div id="licenseBox" style="background:#021a0e; padding:12px; border-radius:12px; border:1px solid var(--gold);"></div>
+      <div class="grid-2" style="margin-top:12px;">
+        <div><label>أدخل كود التفعيل</label><input id="actCodeInput" class="en-num" placeholder="QWS-XXXX-XXXX-XXXX" /></div>
+        <div style="display:flex; align-items:flex-end;">
+          <button type="button" class="btn-gold" onclick="activateSystem()">✅ تفعيل النظام الآن</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. التصنيفات -->
+    <div id="p4" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">🗂️ تصنيفات الحسابات (الافتراضي: عام)</h3>
+      <div style="display:flex; gap:8px;">
+        <input id="newAccountCat" placeholder="اسم التصنيف الجديد..." />
+        <button class="btn-gold" onclick="addCategory('account_cat', 'newAccountCat', 'catList')">إضافة</button>
+      </div>
+      <ul id="catList" style="margin-top:10px;"></ul>
+    </div>
+
+    <!-- 5. مجموعة الصنف -->
+    <div id="p5" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">📦 مجموعات الأصناف (الافتراضي: عام)</h3>
+      <div style="display:flex; gap:8px;">
+        <input id="newItemGroup" placeholder="اسم المجموعة الجديدة..." />
+        <button class="btn-gold" onclick="addCategory('item_group', 'newItemGroup', 'groupList')">إضافة</button>
+      </div>
+      <ul id="groupList" style="margin-top:10px;"></ul>
+    </div>
+
+    <!-- 6. وحدات القياس -->
+    <div id="p6" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">⚖️ وحدات القياس (الافتراضي: لتر، قطعة، كيلو، كيس، كرتون)</h3>
+      <div style="display:flex; gap:8px;">
+        <input id="newUnit" placeholder="وحدة قياس جديدة..." />
+        <button class="btn-gold" onclick="addCategory('unit', 'newUnit', 'unitList')">إضافة</button>
+      </div>
+      <ul id="unitList" style="margin-top:10px;"></ul>
+    </div>
+
+    <!-- 7. خيارات حفظ البيانات -->
+    <div id="p7" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">☁️ خيارات حفظ البيانات والنسخ الاحتياطي (.db و Google Drive)</h3>
+      <div class="grid-2">
+        <div class="switch-row"><span>حفظ يومي تلقائي</span><input type="checkbox" id="auto_daily_backup" /></div>
+        <div class="switch-row"><span>إضافة صور مع النسخة الاحتياطية</span><input type="checkbox" id="backup_attach_images" /></div>
+        <div class="switch-row"><span>إظهار الإشعار عند إضافة مبلغ</span><input type="checkbox" id="notify_on_amount_add" /></div>
+        <div><label>توقيت الحفظ التلقائي</label><input type="time" id="auto_backup_time" class="en-num" /></div>
+        <div><label>مسار مجلد الحفظ المحلي على الهاتف</label><input id="local_backup_folder" class="en-num" /></div>
+        <div><label>حساب الجيميل (Google Drive)</label><input id="google_account_email" class="en-num" /></div>
+        <div><label>اسم المجلد في Google Drive</label><input id="google_drive_folder" class="en-num" /></div>
+      </div>
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/api/backup/export" class="btn-gold" style="text-decoration:none;">⬇️ تصدير وحفظ نسخة احتياطية (.db)</a>
+        <label class="btn-outline" style="cursor:pointer; display:inline-block;">
+          ⬆️ استرجاع نسخة احتياطية (.db)
+          <input type="file" accept=".db" style="display:none;" onchange="restoreDb(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- 8. خيارات الإشعارات -->
+    <div id="p8" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">🔔 خيارات الإشعارات والرسائل</h3>
+      <div class="grid-2">
+        <div><label>مقدمة الرسالة</label><input id="msg_prefix" /></div>
+        <div><label>نهاية الرسالة</label><input id="msg_suffix" /></div>
+        <div><label>تسمية (عليك)</label><input id="msg_alayk" /></div>
+        <div><label>تسمية (لك)</label><input id="msg_lak" /></div>
+        <div>
+          <label>صيغة المرفق المرسل مع الإشعار</label>
+          <select id="msg_media_format">
+            <option value="pdf">PDF</option>
+            <option value="jpg">JPG</option>
+            <option value="png">PNG</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top:10px;">
+        <div class="switch-row"><span>إظهار المقدمة والنهاية عند إضافة مبلغ</span><input type="checkbox" id="msg_show_prefix_suffix" /></div>
+        <div class="switch-row"><span>إرفاق صورة/ملف للفاتورة أو السند أو القيد</span><input type="checkbox" id="msg_attach_media" /></div>
+        <div class="switch-row"><span>إرفاق تفاصيل الفاتورة أو السند أو القيد</span><input type="checkbox" id="msg_include_details" /></div>
+        <div class="switch-row"><span>إرفاق تاريخ العملية</span><input type="checkbox" id="msg_include_date" /></div>
+        <div class="switch-row"><span>إرسال تلقائي عبر واتساب</span><input type="checkbox" id="msg_auto_whatsapp" /></div>
+        <div class="switch-row"><span>إرسال تلقائي عبر رسالة نصية SMS</span><input type="checkbox" id="msg_auto_sms" /></div>
+        <div class="switch-row"><span>إرسال تلقائي عبر تيليجرام</span><input type="checkbox" id="msg_auto_telegram" /></div>
+      </div>
+    </div>
+
+    <!-- 9. خيارات أخرى -->
+    <div id="p9" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">🛠️ خيارات أخرى</h3>
+      <div class="grid-2">
+        <div class="switch-row"><span>تعديل تاريخ العملية في القيود</span><input type="checkbox" id="allow_edit_entry_date" /></div>
+        <div class="switch-row"><span>الانتقال لاستعراض سنوات سابقة</span><input type="checkbox" id="view_previous_years" /></div>
+        <div class="switch-row"><span>استخدام واتساب أعمال (WhatsApp Business)</span><input type="checkbox" id="use_whatsapp_business" /></div>
+        <div class="switch-row"><span>إضافة سعر الصنف تلقائياً</span><input type="checkbox" id="auto_item_price" /></div>
+        <div class="switch-row"><span>إضافة الكمية 1 تلقائياً (اختياري)</span><input type="checkbox" id="auto_qty_one" /></div>
+        <div class="switch-row"><span>تحديث أسعار البيع عند إدخال الفاتورة</span><input type="checkbox" id="update_sell_price_on_purchase" /></div>
+        <div class="switch-row"><span>إظهار الوقت والساعة في شاشة الحساب</span><input type="checkbox" id="show_time_in_account" /></div>
+      </div>
+      <div class="grid-3" style="margin-top:12px;">
+        <div><label>حجم الخط داخل التطبيق</label><input type="number" id="app_font_size" class="en-num" /></div>
+        <div><label>لون الخط داخل التطبيق</label><input type="color" id="app_font_color" /></div>
+        <div><label>حجم الخط أثناء إنشاء الفاتورة</label><input type="number" id="invoice_create_font_size" class="en-num" /></div>
+        <div><label>حجم الخط أثناء إنشاء السند/القيد</label><input type="number" id="voucher_create_font_size" class="en-num" /></div>
+      </div>
+    </div>
+
+    <!-- 10. تاريخ التجديد -->
+    <div id="p10" class="card panel">
+      <h3 style="color:var(--gold); margin-top:0;">📅 تاريخ التشغيل والتجديد</h3>
+      <div class="grid-2">
+        <div><label>تاريخ تشغيل النظام</label><input type="date" id="start_date" class="en-num" /></div>
+        <div><label>تاريخ انتهاء وتجديد الاشتراك</label><input type="date" id="expiry_date" class="en-num" /></div>
+      </div>
+      <p style="color:#d8f3dc; margin-top:10px;">الاشتراك السنوي الرمزي بعد انتهاء الـ 100 عملية المجانية: <strong class="en-num" style="color:var(--gold);">50 SAR</strong>.</p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script>
+    const CHECKBOX_KEYS = [
+      'print_show_header','print_einvoice','print_ascending','print_show_date','print_all_currencies',
+      'show_balance_on_voucher','tafqeet_numbers','hide_doc_col','show_totals_bottom',
+      'one_invoice_per_page','print_signature_on_invoice','password_enabled',
+      'auto_daily_backup','backup_attach_images','notify_on_amount_add',
+      'msg_show_prefix_suffix','msg_attach_media','msg_include_details','msg_include_date',
+      'msg_auto_whatsapp','msg_auto_sms','msg_auto_telegram',
+      'allow_edit_entry_date','view_previous_years','use_whatsapp_business',
+      'auto_item_price','auto_qty_one','update_sell_price_on_purchase','show_time_in_account'
+    ];
+    const TEXT_KEYS = [
+      'company_name','company_name_en','company_address','company_address_en','company_phone','company_email',
+      'auth_template','print_top_rows','label_debit','label_credit','print_font_size','print_font_color',
+      'statement_footer_note','invoice_footer_note','app_password','auto_backup_time','local_backup_folder',
+      'google_account_email','google_drive_folder','msg_prefix','msg_suffix','msg_alayk','msg_lak',
+      'msg_media_format','app_font_size','app_font_color','invoice_create_font_size','voucher_create_font_size',
+      'start_date','expiry_date'
+    ];
+    let logoData = '', sigData = '';
+
+    function openTab(id, el) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.sec-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      el.classList.add('active');
+    }
+
+    // Signature Canvas Setup (White page, Black pen)
+    const canvas = document.getElementById('sigCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    let drawing = false;
+
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - r.left) * (canvas.width / r.width),
+        y: (clientY - r.top) * (canvas.height / r.height)
+      };
+    }
+    canvas.addEventListener('mousedown', e => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+    canvas.addEventListener('mousemove', e => { if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    window.addEventListener('mouseup', () => { drawing = false; });
+    canvas.addEventListener('touchstart', e => { e.preventDefault(); drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+    canvas.addEventListener('touchmove', e => { e.preventDefault(); if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    canvas.addEventListener('touchend', () => { drawing = false; });
+
+    function clearSignature() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      sigData = '';
+    }
+    function captureSignature() {
+      sigData = canvas.toDataURL('image/png');
+      alert('تم اعتماد التوقيع اليدوي بنجاح');
+    }
+    function handleLogoUpload(ev) {
+      const f = ev.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        logoData = reader.result;
+        const img = document.getElementById('logoPreview');
+        img.src = logoData;
+        img.style.display = 'block';
+      };
+      reader.readAsDataURL(f);
+    }
+
+    async function loadCategories() {
+      const map = { account_cat: 'catList', item_group: 'groupList', unit: 'unitList' };
+      for (const [kind, ulId] of Object.entries(map)) {
+        const res = await fetch(`/api/categories?kind=${kind}`);
+        const rows = await res.json();
+        document.getElementById(ulId).innerHTML = rows.map(r => `<li>${r.name}</li>`).join('');
+      }
+    }
+    async function addCategory(kind, inputId, ulId) {
+      const name = document.getElementById(inputId).value.trim();
+      if (!name) return;
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ kind, name })
+      });
+      const d = await res.json();
+      if (d.status === 'ok') {
+        document.getElementById(inputId).value = '';
+        loadCategories();
+      } else alert(d.message);
+    }
+
+    async function loadSettings() {
+      const res = await fetch('/api/settings');
+      const s = await res.json();
+      TEXT_KEYS.forEach(k => { if (document.getElementById(k)) document.getElementById(k).value = s[k] || ''; });
+      CHECKBOX_KEYS.forEach(k => { if (document.getElementById(k)) document.getElementById(k).checked = (s[k] === '1'); });
+      if (s.company_signature && s.company_signature.startsWith('data:image')) {
+        sigData = s.company_signature;
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0);
+        img.src = sigData;
+      }
+      if (s._license) {
+        const l = s._license;
+        document.getElementById('licenseBox').innerHTML = `
+          <div>الحالة: <strong>${l.is_activated ? '✅ النسخة مفعلة بالكامل' : '⏳ نسخة تجريبية'}</strong></div>
+          <div class="en-num">العمليات المستخدمة: ${l.used_operations} / ${l.trial_limit} (المتبقي: ${l.remaining})</div>
+          <div class="en-num">أرقام الدعم والتفعيل: ${l.activation_phones.join(' | ')}</div>
+        `;
+      }
+    }
+
+    async function saveAllSettings() {
+      const payload = {};
+      TEXT_KEYS.forEach(k => { if (document.getElementById(k)) payload[k] = document.getElementById(k).value; });
+      CHECKBOX_KEYS.forEach(k => { if (document.getElementById(k)) payload[k] = document.getElementById(k).checked ? '1' : '0'; });
+      if (logoData) payload.company_logo = logoData;
+      if (sigData) payload.company_signature = sigData;
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        alert('✅ تم حفظ جميع الإعدادات وتطبيقها فوراً على النظام');
+        loadAppTheme();
+      }
+    }
+
+    async function activateSystem() {
+      const code = document.getElementById('actCodeInput').value.trim();
+      const res = await fetch('/api/activate', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ code })
+      });
+      const d = await res.json();
+      alert(d.message);
+      if (d.status === 'ok') loadSettings();
+    }
+
+    async function restoreDb(ev) {
+      const f = ev.target.files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('file', f);
+      const res = await fetch('/api/backup/restore', { method: 'POST', body: fd });
+      const d = await res.json();
+      alert(d.message);
+      if (d.status === 'ok') location.reload();
+    }
+
+    loadSettings();
+    loadCategories();
+  </script>
+</body>
+</html>

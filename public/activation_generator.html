@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مولّد كود التفعيل — قـويــره سوفت</title>
+<style>body{font-family:Tahoma,sans-serif;background:#04210f;color:#fef9e7;display:flex;justify-content:center;padding:20px}.b{max-width:460px;width:100%;background:#0a4a2b;border:2px solid #f5c43c;border-radius:18px;padding:20px}input,button{width:100%;padding:12px;margin:6px 0 12px;border-radius:10px;border:1px solid #f5c43c;font-size:16px;background:#021109;color:#fff}button{background:linear-gradient(135deg,#ff8c1a,#d95b00);font-weight:700;cursor:pointer}#o{direction:ltr;text-align:center;font-size:22px;font-weight:800;letter-spacing:1px;color:#fff0a6;word-break:break-all}</style></head><body><div class="b"><h2>🔑 مولّد كود تفعيل قـويــره سوفت</h2><p>للمالك فقط — لا توزّع هذا الملف للعملاء.</p>
+<label>رقم جهاز العميل (يظهر في نافذة التفعيل)</label><input id="d" dir="ltr" placeholder="XXXX-XXXX-XXXX"><label>مدة التفعيل (بالأيام)</label><input id="n" type="number" value="365"><button onclick="g()">توليد الكود</button><div id="o"></div><button onclick="navigator.clipboard.writeText(document.getElementById('o').textContent)">نسخ الكود</button></div>
+<script>const sha256=(()=>{const K=[],H0=[];let n=2,c=0;const isP=x=>{for(let i=2;i*i<=x;i++)if(x%i===0)return false;return true};
+ while(c<64){if(isP(n)){if(c<8)H0[c]=(Math.pow(n,.5)%1)*4294967296|0;K[c]=(Math.pow(n,1/3)%1)*4294967296|0;c++}n++}
+ const rr=(x,k)=>(x>>>k)|(x<<(32-k));
+ return s=>{const b=new TextEncoder().encode(s),l=b.length,bl=l*8,pl=((l+9+63)>>6)<<6,m=new Uint8Array(pl);m.set(b);m[l]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(pl-4,bl>>>0);dv.setUint32(pl-8,Math.floor(bl/4294967296));
+  const h=H0.slice(),w=new Int32Array(64);
+  for(let o=0;o<pl;o+=64){for(let i=0;i<16;i++)w[i]=dv.getInt32(o+i*4);
+   for(let i=16;i<64;i++){const a=w[i-15],z=w[i-2];w[i]=(w[i-16]+(rr(a,7)^rr(a,18)^(a>>>3))+w[i-7]+(rr(z,17)^rr(z,19)^(z>>>10)))|0}
+   let [a,b2,c2,d,e,f,g,hh]=h;
+   for(let i=0;i<64;i++){const t1=(hh+(rr(e,6)^rr(e,11)^rr(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&b2)^(a&c2)^(b2&c2)))|0;
+    hh=g;g=f;f=e;e=(d+t1)|0;d=c2;c2=b2;b2=a;a=(t1+t2)|0}
+   h[0]=(h[0]+a)|0;h[1]=(h[1]+b2)|0;h[2]=(h[2]+c2)|0;h[3]=(h[3]+d)|0;h[4]=(h[4]+e)|0;h[5]=(h[5]+f)|0;h[6]=(h[6]+g)|0;h[7]=(h[7]+hh)|0}
+  return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}})();
+
+const SECRET='QWAIRAH-SOFT-2026-CHANGE-THIS-SECRET';
+function g(){const d=document.getElementById('d').value.trim().toUpperCase();if(!/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(d)){alert('رقم الجهاز غير صحيح');return}
+const t=new Date();t.setDate(t.getDate()+(+document.getElementById('n').value||365));const e=t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0');
+const h=sha256(SECRET+'|'+d+'|'+e).slice(0,12).toUpperCase().match(/.{4}/g).join('-');document.getElementById('o').textContent=h+'-'+e}
+</script></body></html>
