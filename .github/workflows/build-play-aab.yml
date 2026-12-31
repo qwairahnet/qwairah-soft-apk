@@ -9,25 +9,34 @@ on:
 jobs:
   build-aab:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout repository with full history and LFS media
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           lfs: true
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+
+      - uses: android-actions/setup-android@v4
+        with:
+          api-level: 35
+          build-tools: 35.0.0
+
+      - name: Install dependencies cleanly
+        run: |
+          rm -rf node_modules
+          npm install --no-audit --no-fund
+          node -e "require('@capacitor/cli/package.json')" 2>/dev/null || npm install --no-save @capacitor/cli@6.1.2 @capacitor/android@6.1.2
+
       - name: Organize assets and build web bundle
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
@@ -35,55 +44,69 @@ jobs:
             bash scripts/organize-qwairah-assets.sh || true
           fi
           npm run build
+
       - name: Add Android platform
         run: |
-          if [ ! -d android ]; then npx cap add android; fi
+          if [ ! -d android ]; then
+            npx --no-install cap add android || npx cap add android
+          fi
+
       - name: Install ImageMagick
         run: |
           if command -v apt-get >/dev/null 2>&1; then
             sudo apt-get update -y && sudo apt-get install -y imagemagick || true
           fi
+
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: npx --no-install cap sync android || npx cap sync android
+
       - name: Apply native overrides after sync
         run: |
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
             bash scripts/setup-android.sh
           fi
-      - name: Decode release keystore and configure Gradle signing
+
+      - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          mkdir -p android/app/signing
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/signing/release.keystore
+
+      - name: Configure Gradle signing
+        env:
           RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          mkdir -p android/app/signing
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/signing/release.keystore
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/build.gradle";
-            if (!fs.existsSync(p)) process.exit(0);
-            let g = fs.readFileSync(p, "utf8");
-            const signingBlock = `android {
-    signingConfigs {
-        release {
-            storeFile file("signing/release.keystore")
-            storePassword System.getenv("RELEASE_STORE_PASSWORD")
-            keyAlias System.getenv("RELEASE_KEY_ALIAS")
-            keyPassword System.getenv("RELEASE_KEY_PASSWORD")
-        }
-    }
-`;
-            if (!g.includes("signingConfigs")) {
-              g = g.replace(/android\s*\{/, signingBlock);
-            }
-            g = g.replace(
-              /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
-              "$1\n            signingConfig signingConfigs.release"
-            );
-            fs.writeFileSync(p, g, "utf8");
-          '
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          if p.exists():
+              g = p.read_text(encoding="utf-8")
+              if "signingConfigs" not in g:
+                  block = (
+                      "android {\n"
+                      "    signingConfigs {\n"
+                      "        release {\n"
+                      '            storeFile file("signing/release.keystore")\n'
+                      '            storePassword System.getenv("RELEASE_STORE_PASSWORD")\n'
+                      '            keyAlias System.getenv("RELEASE_KEY_ALIAS")\n'
+                      '            keyPassword System.getenv("RELEASE_KEY_PASSWORD")\n'
+                      "        }\n"
+                      "    }\n"
+                  )
+                  g = g.replace("android {\n", block, 1)
+              if "signingConfig signingConfigs.release" not in g:
+                  g = g.replace("release {\n", "release {\n            signingConfig signingConfigs.release\n", 1)
+              p.write_text(g, encoding="utf-8")
+          PY
+
       - name: Build signed release AAB
         working-directory: android
         env:
@@ -91,6 +114,7 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon --stacktrace
+
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:
