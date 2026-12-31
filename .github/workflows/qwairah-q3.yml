@@ -38,10 +38,8 @@ jobs:
             platform-tools
             platforms;android-35
             build-tools;35.0.0
-      - name: Clean stale node_modules & install dependencies
-        run: |
-          rm -rf node_modules
-          npm install --no-audit --no-fund
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
       - name: Build web bundle
         run: |
           if [ -f build.mjs ]; then node build.mjs || true; fi
@@ -52,7 +50,7 @@ jobs:
         run: |
           if [ ! -d android ]; then
             if ! npx cap add android; then
-              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
+              npm install --no-save @capacitor/android@latest
               npx cap add android
             fi
           fi
@@ -100,10 +98,8 @@ jobs:
             platform-tools
             platforms;android-35
             build-tools;35.0.0
-      - name: Clean stale node_modules & install dependencies
-        run: |
-          rm -rf node_modules
-          npm install --no-audit --no-fund
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
       - name: Organize assets & build web
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
@@ -115,7 +111,7 @@ jobs:
         run: |
           if [ ! -d android ]; then
             if ! npx cap add android; then
-              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
+              npm install --no-save @capacitor/android@latest
               npx cap add android
             fi
           fi
@@ -190,7 +186,6 @@ jobs:
             mkdir -p www
             cp ../public/activation_generator.html www/index.html
           fi
-          rm -rf node_modules
           npm install
           [ -d android ] || npx cap add android
           npx cap sync android
