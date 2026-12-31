@@ -24,45 +24,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
-
       - uses: android-actions/setup-android@v4
         with:
           api-level: 35
           build-tools: 35.0.0
-
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-
       - name: Build web bundle
         run: |
           if [ -f build.mjs ]; then node build.mjs || true; fi
           npm run build
-
       - name: Add Android platform
         run: |
           if [ ! -d android ]; then npx cap add android; fi
-
       - name: Apply native overrides
         run: |
           sudo apt-get update -y && sudo apt-get install -y imagemagick
           if [ -f scripts/setup-android.sh ]; then bash scripts/setup-android.sh; fi
-
       - name: Sync Capacitor
         run: npx cap sync android
-
       - name: Build debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -80,20 +70,16 @@ jobs:
         with:
           fetch-depth: 0
           lfs: true
-
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
-
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
-
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-
       - name: Organize assets & build web
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
@@ -101,7 +87,6 @@ jobs:
             bash scripts/organize-qwairah-assets.sh
           fi
           npm run build
-
       - name: Add & sync Android
         run: |
           if [ ! -d android ]; then npx cap add android; fi
@@ -111,7 +96,6 @@ jobs:
             chmod +x scripts/setup-android.sh
             bash scripts/setup-android.sh
           fi
-
       - name: Decode keystore & sign Gradle
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -138,7 +122,6 @@ jobs:
             }
             fs.writeFileSync(p, g, "utf8");
           '
-
       - name: Build signed release AAB
         working-directory: android
         env:
@@ -146,7 +129,6 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon --stacktrace
-
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:
@@ -178,9 +160,6 @@ jobs:
             yes | "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
           fi
-        working-directory: activation-app
-      - name: Build Debug APK
-        run: |
           cd activation-app
           if [ -f ../public/activation_generator.html ]; then
             mkdir -p www
