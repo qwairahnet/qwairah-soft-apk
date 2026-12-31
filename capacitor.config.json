@@ -1,0 +1,7 @@
+{
+  "appId": "com.qwairah.soft",
+  "appName": "قويره سوفت",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}

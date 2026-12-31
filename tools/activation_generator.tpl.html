@@ -1,0 +1,205 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة تفعيل قـويــره سوفت</title>
+<style>
+:root{--bg:#04210f;--card:#0a4a2b;--card2:#073a21;--gold:#f5c43c;--gold2:#fff0a6;--tx:#fef9e7;--mut:#b9d8c4;--ok:#35d07f;--warn:#ffb020;--bad:#ff5a5a}
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,"Segoe UI",sans-serif;background:radial-gradient(circle at top,#0b3d22,#04210f 60%);color:var(--tx);min-height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(0,0,0,.25);border-bottom:1px solid rgba(245,196,60,.35);position:sticky;top:0;z-index:5;backdrop-filter:blur(6px)}
+header img{height:54px}header h1{margin:0;font-size:19px;color:var(--gold2)}header small{color:var(--mut)}
+main{max-width:1000px;margin:0 auto;padding:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+input,select,textarea,button{font:inherit;border-radius:10px;border:1px solid rgba(245,196,60,.55);background:#021109;color:#fff;padding:10px}
+input,select,textarea{width:100%}
+button{cursor:pointer;background:linear-gradient(135deg,#ff8c1a,#d95b00);border:0;font-weight:700;padding:10px 14px}
+button.g{background:linear-gradient(135deg,#f5c43c,#c8941a);color:#2a1a00}button.s{background:#16603a;border:1px solid var(--gold);color:var(--gold2)}button.sm{padding:6px 10px;font-size:13px}
+button.wa{background:#1fa855}button.tg{background:#229ed9}button.sms{background:#7a5cff}button.d{background:#8b1d1d}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.st{background:var(--card);border:1px solid rgba(245,196,60,.3);border-radius:12px;padding:10px;text-align:center}.st b{display:block;font-size:22px;color:var(--gold2)}.st span{font-size:12px;color:var(--mut)}
+.list{display:grid;gap:10px}
+.dev{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid rgba(245,196,60,.35);border-radius:14px;padding:10px}
+.dev .lg{width:64px;height:76px;object-fit:contain;background:rgba(0,0,0,.25);border-radius:10px;padding:3px}
+.dev h3{margin:0 0 3px;font-size:16px;color:var(--gold2)}.dev .m{font-size:12.5px;color:var(--mut);line-height:1.7}.mono{direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}.ok{background:rgba(53,208,127,.18);color:var(--ok)}.warn{background:rgba(255,176,32,.18);color:var(--warn)}.bad{background:rgba(255,90,90,.18);color:var(--bad)}
+.acts{display:flex;flex-direction:column;gap:6px}
+dialog{border:2px solid var(--gold);border-radius:18px;background:var(--card2);color:var(--tx);width:min(94vw,560px);padding:16px;max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.f{margin-bottom:10px}.f label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.code{direction:ltr;text-align:center;font-size:clamp(15px,4.6vw,24px);font-weight:800;letter-spacing:0;color:var(--gold2);background:#021109;border:1px dashed var(--gold);border-radius:12px;padding:12px;word-break:break-all}
+.lgprev{display:flex;align-items:center;gap:10px}.lgprev img{height:80px;background:rgba(0,0,0,.25);border-radius:10px;padding:3px}
+.hint{font-size:12px;color:var(--mut);line-height:1.7}
+@media(max-width:620px){.dev{grid-template-columns:52px 1fr}.dev .acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}}
+</style></head><body>
+<header><img id="hlogo" alt="logo"><div><h1>🔑 لوحة تفعيل الأجهزة</h1><small>للمالك فقط — لا توزّع هذا الملف للعملاء</small></div></header>
+<main>
+<div class="stats"><div class="st"><b id="s_all">0</b><span>إجمالي الأجهزة</span></div><div class="st"><b id="s_ok">0</b><span>فعّال</span></div><div class="st"><b id="s_soon">0</b><span>ينتهي خلال 15 يوماً</span></div><div class="st"><b id="s_exp">0</b><span>منتهي</span></div></div>
+<div class="bar">
+<button onclick="openEdit()">➕ جهاز جديد</button>
+<input id="q" placeholder="🔍 بحث بالاسم أو رقم الجهاز أو الجوال" oninput="render()" style="flex:1;min-width:180px">
+<select id="flt" onchange="render()" style="width:auto"><option value="">الكل</option><option value="ok">فعّال</option><option value="soon">قارب الانتهاء</option><option value="exp">منتهي</option></select>
+<button class="s" onclick="exportJson()">⬇️ نسخة احتياطية</button>
+<button class="s" onclick="document.getElementById('imp').click()">⬆️ استيراد</button>
+<button class="s" onclick="exportStatus()">🌐 status.json</button>
+<button class="s" onclick="openCloud()">☁️ النسخ السحابية</button>
+<button class="s" onclick="openSecret()">⚙️ المفتاح السري</button>
+<input type="file" id="imp" accept=".json" hidden onchange="importJson(this)">
+</div>
+<div class="list" id="list"></div>
+<p class="hint">تُحفظ القائمة في هذا المتصفح فقط (LocalStorage) — خذ «نسخة احتياطية» بانتظام. كود التفعيل مرتبط برقم الجهاز وتاريخ الانتهاء، ويعمل مع التطبيق دون إنترنت.</p>
+</main>
+
+<dialog id="dEdit"><h3 id="eTitle" style="margin-top:0;color:var(--gold2)">جهاز</h3>
+<div class="f"><label>اسم العميل / المنشأة</label><input id="e_client"></div>
+<div class="row"><div class="f"><label>اسم التطبيق</label><input id="e_app" value="قـويــره سوفت"></div><div class="f"><label>رقم الجهاز (XXXX-XXXX-XXXX)</label><input id="e_dev" dir="ltr" class="mono" placeholder="XXXX-XXXX-XXXX"></div></div>
+<div class="row"><div class="f"><label>تاريخ البداية</label><input id="e_start" type="date"></div><div class="f"><label>المدة (أيام)</label><input id="e_days" type="number" min="1" value="365"></div></div>
+<div class="row"><div class="f"><label>جوال العميل (مع رمز الدولة)</label><input id="e_phone" dir="ltr" class="mono" placeholder="967777123456"></div><div class="f"><label>ملاحظات</label><input id="e_note"></div></div>
+<div class="f"><label>الشعار (يظهر في القائمة وبطاقة التفعيل)</label><div class="lgprev"><img id="e_lgp"><div><input type="file" id="e_lgf" accept="image/*" onchange="pickLogo(this)"><button class="sm s" type="button" onclick="resetLogo()">استعادة الشعار الافتراضي</button></div></div></div>
+<div class="bar"><button onclick="saveEdit()">💾 حفظ وتوليد الكود</button><button class="s" onclick="document.getElementById('dEdit').close()">إلغاء</button></div></dialog>
+
+<dialog id="dCode"><h3 style="margin-top:0;color:var(--gold2)">كود التفعيل</h3>
+<div class="lgprev" style="margin-bottom:10px"><img id="c_lg"><div><b id="c_client"></b><div class="hint" id="c_meta"></div></div></div>
+<div class="code" id="c_code"></div>
+<div class="f" style="margin-top:10px"><label>نص الرسالة (قابل للتعديل)</label><textarea id="c_msg" rows="7"></textarea></div>
+<div class="bar"><button class="wa" onclick="sendWA()">واتساب</button><button class="tg" onclick="sendTG()">تيليجرام</button><button class="sms" onclick="sendSMS()">رسالة نصية</button><button class="g" onclick="copyCode()">📋 نسخ الكود</button><button class="s" onclick="copyMsg()">📋 نسخ الرسالة</button><button class="s" onclick="saveCard()">🖼️ بطاقة PNG</button></div>
+<div class="bar"><button class="s" onclick="document.getElementById('dCode').close()">إغلاق</button></div></dialog>
+
+
+<dialog id="dCloud"><h3 style="margin-top:0;color:var(--gold2)">☁️ النسخ الاحتياطية السحابية للعملاء</h3>
+<p class="hint">يرفع كل تطبيق عميل نسخة مضغوطة من بياناته يومياً إلى قاعدة Firebase Realtime Database الخاصة بك. ضع رابط القاعدة هنا، ثم صدّر <b>status.json</b> وانشره (يحمل الرابط للتطبيقات تلقائياً). للقراءة من هذه اللوحة أدخل «سرّ القاعدة» (Database secret) أو توكن، ويبقى محفوظاً في متصفحك هذا فقط.</p>
+<div class="f"><label>رابط القاعدة</label><input id="cb_url" dir="ltr" class="mono" placeholder="https://xxxx-default-rtdb.firebaseio.com"></div>
+<div class="row"><div class="f"><label>سرّ/توكن القراءة (اختياري)</label><input id="cb_auth" dir="ltr" class="mono" type="password"></div><div class="f"><label>عدد الأيام المحفوظة (يضبطها التطبيق)</label><input id="cb_keep" type="number" value="30" disabled></div></div>
+<details class="hint"><summary>قواعد الأمان المقترحة (Rules) — انسخها في Firebase</summary><pre class="mono" id="cb_rules" style="white-space:pre-wrap;background:#021109;padding:8px;border-radius:8px">{
+  "rules": {
+    ".read": false, ".write": false,
+    "backups":      { "$dev": { ".write": true } },
+    "backups_meta": { "$dev": { ".write": true } }
+  }
+}</pre><div class="hint">هكذا تستطيع التطبيقات الكتابة فقط ولا تقرأ نسخ غيرها؛ القراءة لك أنت عبر السرّ/لوحة Firebase. تنبيه: من يعرف الرابط ورقم جهاز يمكنه الكتابة فوق نسخة ذلك الجهاز.</div></details>
+<div class="bar" style="margin-top:8px"><button onclick="saveCloud()">💾 حفظ</button><button class="s" onclick="testCloud()">🔌 فحص الاتصال وعرض الحالة</button><button class="s" onclick="$('dCloud').close()">إغلاق</button></div>
+<div id="cb_out" class="hint"></div></dialog>
+
+<dialog id="dBak"><h3 id="bk_t" style="margin-top:0;color:var(--gold2)">نسخ العميل</h3><div id="bk_list" class="hint">جارٍ التحميل…</div><div class="bar" style="margin-top:8px"><button class="s" onclick="$('dBak').close()">إغلاق</button></div></dialog>
+
+<dialog id="dSec"><h3 style="margin-top:0;color:var(--gold2)">المفتاح السري</h3>
+<p class="hint">يجب أن يطابق تماماً الثابت <span class="mono">SECRET</span> داخل التطبيق (src/base_script.js) وإلا فلن تُقبل الأكواد. غيّره في الاثنين قبل بناء التطبيق للعملاء. تغييره يُبطل الأكواد القديمة.</p>
+<div class="f"><input id="secIn" dir="ltr" class="mono"></div>
+<div class="bar"><button onclick="saveSecret()">حفظ</button><button class="s" onclick="document.getElementById('dSec').close()">إلغاء</button></div></dialog>
+
+<script>
+const DEFAULT_LOGO="__LOGO__";
+const sha256=(()=>{const K=[],H0=[];let n=2,c=0;const isP=x=>{for(let i=2;i*i<=x;i++)if(x%i===0)return false;return true};
+ while(c<64){if(isP(n)){if(c<8)H0[c]=(Math.pow(n,.5)%1)*4294967296|0;K[c]=(Math.pow(n,1/3)%1)*4294967296|0;c++}n++}
+ const rr=(x,k)=>(x>>>k)|(x<<(32-k));
+ return s=>{const b=new TextEncoder().encode(s),l=b.length,bl=l*8,pl=((l+9+63)>>6)<<6,m=new Uint8Array(pl);m.set(b);m[l]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(pl-4,bl>>>0);dv.setUint32(pl-8,Math.floor(bl/4294967296));
+  const h=H0.slice(),w=new Int32Array(64);
+  for(let o=0;o<pl;o+=64){for(let i=0;i<16;i++)w[i]=dv.getInt32(o+i*4);
+   for(let i=16;i<64;i++){const a=w[i-15],z=w[i-2];w[i]=(w[i-16]+(rr(a,7)^rr(a,18)^(a>>>3))+w[i-7]+(rr(z,17)^rr(z,19)^(z>>>10)))|0}
+   let [a,b2,c2,d,e,f,g,hh]=h;
+   for(let i=0;i<64;i++){const t1=(hh+(rr(e,6)^rr(e,11)^rr(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((rr(a,2)^rr(a,13)^rr(a,22))+((a&b2)^(a&c2)^(b2&c2)))|0;
+    hh=g;g=f;f=e;e=(d+t1)|0;d=c2;c2=b2;b2=a;a=(t1+t2)|0}
+   h[0]=(h[0]+a)|0;h[1]=(h[1]+b2)|0;h[2]=(h[2]+c2)|0;h[3]=(h[3]+d)|0;h[4]=(h[4]+e)|0;h[5]=(h[5]+f)|0;h[6]=(h[6]+g)|0;h[7]=(h[7]+hh)|0}
+  return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}})();
+
+const LS='qs_act_devices_v2',LSS='qs_act_secret';
+const DEF_SECRET='QWAIRAH-SOFT-2026-CHANGE-THIS-SECRET';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let DEVS=[],cur=null,curLogo='',codeDev=null;
+try{DEVS=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){DEVS=[]}
+const getSecret=()=>{try{return localStorage.getItem(LSS)||DEF_SECRET}catch(e){return DEF_SECRET}};
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(DEVS))}catch(e){alert('تعذّر الحفظ: '+e.message)}};
+const ymd=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parseISO=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+function expiryOf(d){const t=parseISO(d.start);t.setDate(t.getDate()+(+d.days||365));return t}
+function codeFor(d){const e=ymd(expiryOf(d));const h=sha256(getSecret()+'|'+d.dev.toUpperCase()+'|'+e).slice(0,12).toUpperCase().match(/.{4}/g).join('-');return h+'-'+e}
+function daysLeft(d){const t=new Date();t.setHours(0,0,0,0);return Math.round((expiryOf(d)-t)/864e5)}
+function status(d){const l=daysLeft(d);return l<0?'exp':l<=15?'soon':'ok'}
+const ST={ok:['فعّال','ok'],soon:['قارب الانتهاء','warn'],exp:['منتهي','bad']};
+
+function render(){
+ const q=($('q').value||'').trim().toLowerCase(),f=$('flt').value;
+ const cnt={ok:0,soon:0,exp:0};DEVS.forEach(d=>cnt[status(d)]++);
+ $('s_all').textContent=DEVS.length;$('s_ok').textContent=cnt.ok+cnt.soon;$('s_soon').textContent=cnt.soon;$('s_exp').textContent=cnt.exp;
+ const rows=DEVS.filter(d=>(!f||status(d)===f)&&(!q||[d.client,d.dev,d.phone,d.app,d.note].join(' ').toLowerCase().includes(q)))
+  .sort((a,b)=>expiryOf(a)-expiryOf(b));
+ $('list').innerHTML=rows.map(d=>{const s=status(d),l=daysLeft(d);return `<div class="dev"><img class="lg" src="${esc(d.logo||DEFAULT_LOGO)}" alt="">
+ <div><h3>${esc(d.client||'—')} <span class="pill ${ST[s][1]}">${ST[s][0]}</span></h3>
+ <div class="m">📱 ${esc(d.app)} • <span class="mono">${esc(d.dev)}</span><br>⏳ ${d.days} يوم • من ${esc(d.start)} إلى <b>${iso(expiryOf(d))}</b> (${l>=0?'متبقي '+l+' يوم':'انتهى منذ '+(-l)+' يوم'})${d.phone?`<br>☎️ <span class="mono">${esc(d.phone)}</span>`:''}${d.note?`<br>📝 ${esc(d.note)}`:''}</div></div>
+ <div class="acts"><button class="sm g" onclick="showCode('${d.id}')">🔑 الكود / إرسال</button><button class="sm s" onclick="openEdit('${d.id}')">✏️ تعديل</button><button class="sm s" onclick="openBackups('${d.id}')">🗂️ نسخ البيانات</button><button class="sm s" onclick="toggleOff('${d.id}')">${d.off?'▶️ تشغيل':'⏸️ إيقاف'}</button><button class="sm s" onclick="renew('${d.id}')">🔄 تجديد</button><button class="sm d" onclick="del('${d.id}')">🗑️</button></div></div>`}).join('')||'<div class="st">لا توجد أجهزة بعد — اضغط «جهاز جديد»</div>';
+}
+function openEdit(id){
+ cur=id?DEVS.find(x=>x.id===id):null;const d=cur||{client:'',app:'قـويــره سوفت',dev:'',start:iso(new Date()),days:365,phone:'',note:'',logo:''};
+ $('eTitle').textContent=cur?'تعديل جهاز':'جهاز جديد';
+ $('e_client').value=d.client;$('e_app').value=d.app;$('e_dev').value=d.dev;$('e_start').value=d.start;$('e_days').value=d.days;$('e_phone').value=d.phone;$('e_note').value=d.note;
+ curLogo=d.logo||'';$('e_lgp').src=curLogo||DEFAULT_LOGO;$('e_lgf').value='';$('dEdit').showModal();
+}
+function pickLogo(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,300/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);curLogo=c.toDataURL('image/png');$('e_lgp').src=curLogo};im.src=r.result};r.readAsDataURL(f)}
+function resetLogo(){curLogo='';$('e_lgp').src=DEFAULT_LOGO;$('e_lgf').value=''}
+function saveEdit(){
+ const dev=$('e_dev').value.trim().toUpperCase();
+ if(!/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(dev)){alert('رقم الجهاز غير صحيح — الصيغة XXXX-XXXX-XXXX (أرقام وحروف A-F)');return}
+ const days=Math.max(1,parseInt($('e_days').value)||365);
+ if(!$('e_start').value){alert('حدد تاريخ البداية');return}
+ const o={client:$('e_client').value.trim(),app:$('e_app').value.trim()||'قـويــره سوفت',dev,start:$('e_start').value,days,phone:$('e_phone').value.replace(/[^\d+]/g,''),note:$('e_note').value.trim(),logo:curLogo};
+ if(cur)Object.assign(cur,o);else{cur=Object.assign({id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)},o);DEVS.push(cur)}
+ save();$('dEdit').close();render();showCode(cur.id);
+}
+function renew(id){const d=DEVS.find(x=>x.id===id);const n=prompt('تجديد من اليوم — عدد الأيام:',d.days);if(n===null)return;const v=parseInt(n);if(!(v>0))return;d.start=iso(new Date());d.days=v;save();render();showCode(id)}
+function del(id){const d=DEVS.find(x=>x.id===id);if(confirm('حذف «'+(d.client||d.dev)+'» من القائمة؟')){DEVS=DEVS.filter(x=>x.id!==id);save();render()}}
+function msgFor(d){const e=iso(expiryOf(d));return `مرحباً ${d.client||''}\nكود تفعيل «${d.app}»\n\nالكود:\n${codeFor(d)}\n\nالجهاز: ${d.dev}\nالمدة: ${d.days} يوم — تنتهي في ${e}\n\nافتح التطبيق ← تفعيل ← الصق الكود.`}
+function showCode(id){codeDev=DEVS.find(x=>x.id===id);if(!codeDev)return;const d=codeDev;
+ $('c_lg').src=d.logo||DEFAULT_LOGO;$('c_client').textContent=(d.client||'')+' — '+d.app;$('c_meta').textContent=d.dev+' • ينتهي '+iso(expiryOf(d));
+ $('c_code').textContent=codeFor(d);$('c_msg').value=msgFor(d);if(!$('dCode').open)$('dCode').showModal()}
+const phoneDigits=()=>(codeDev.phone||'').replace(/\D/g,'');
+function sendWA(){const p=phoneDigits(),t=encodeURIComponent($('c_msg').value);window.open(p?`https://wa.me/${p}?text=${t}`:`https://wa.me/?text=${t}`,'_blank')}
+function sendTG(){window.open('https://t.me/share/url?url='+encodeURIComponent(' ')+'&text='+encodeURIComponent($('c_msg').value),'_blank')}
+function sendSMS(){const p=codeDev.phone||'';location.href='sms:'+p+'?body='+encodeURIComponent($('c_msg').value)}
+async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}}
+async function copyCode(){await copyText(codeFor(codeDev));alert('تم نسخ الكود')}
+async function copyMsg(){await copyText($('c_msg').value);alert('تم نسخ الرسالة')}
+function saveCard(){const d=codeDev,im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=720;c.height=420;const x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,720,420);g.addColorStop(0,'#0b5a33');g.addColorStop(1,'#04210f');x.fillStyle=g;x.fillRect(0,0,720,420);
+ x.strokeStyle='#f5c43c';x.lineWidth=4;x.strokeRect(8,8,704,404);
+ const h=300,w=im.width*h/im.height;x.drawImage(im,36,60,Math.min(w,210),h);
+ x.fillStyle='#fff0a6';x.textAlign='right';x.direction='rtl';x.font='bold 30px Tahoma';x.fillText(d.app,684,70);
+ x.fillStyle='#fff';x.font='22px Tahoma';x.fillText(d.client||'',684,112);
+ x.fillStyle='#b9d8c4';x.font='18px Tahoma';x.fillText('ينتهي: '+iso(expiryOf(d))+'  •  '+d.days+' يوم',684,150);
+ x.direction='ltr';x.textAlign='center';x.fillStyle='#fff0a6';x.font='bold 30px Consolas,monospace';x.fillText(codeFor(d),470,260);
+ x.fillStyle='#b9d8c4';x.font='16px Consolas,monospace';x.fillText('Device '+d.dev,470,300);
+ const a=document.createElement('a');a.download='activation_'+d.dev+'.png';a.href=c.toDataURL('image/png');a.click()};im.src=d.logo||DEFAULT_LOGO}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportJson(){dl('qwairah_devices_'+iso(new Date())+'.json',JSON.stringify(DEVS,null,1),'application/json')}
+function importJson(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;const ids=new Set(DEVS.map(x=>x.id));a.forEach(x=>{if(x&&x.dev&&x.start){if(ids.has(x.id))Object.assign(DEVS.find(y=>y.id===x.id),x);else DEVS.push(x)}});save();render();alert('تم الاستيراد')}catch(e){alert('ملف غير صالح')}};r.readAsText(f);inp.value=''}
+function exportStatus(){const o={server_time:new Date().toISOString(),updated_at:new Date().toISOString(),global:{enabled:true,message:'تم إيقاف تشغيل النظام مؤقتاً من قِبل الإدارة.',backup_url:(CB.url||'').trim()},devices:{}};
+ DEVS.forEach(d=>{const e=expiryOf(d);e.setHours(23,59,59);o.devices[d.dev]={client_name:d.client,plan:d.days>=360?'annual':'custom',enabled:!d.off,app_name:d.app,logo:(d.logo||undefined),activated_at:parseISO(d.start).toISOString(),expires_at:e.toISOString(),expired_message:'انتهى اشتراكك في '+d.app+'. يرجى التواصل مع الإدارة للتجديد.',disabled_message:'تم إيقاف اشتراك هذا الجهاز مؤقتاً من قِبل الإدارة.'}});
+ dl('status.json',JSON.stringify(o,null,2),'application/json')}
+function openSecret(){$('secIn').value=getSecret();$('dSec').showModal()}
+function saveSecret(){const v=$('secIn').value.trim();if(v.length<12){alert('اختر مفتاحاً أطول من 12 رمزاً');return}try{localStorage.setItem(LSS,v)}catch(e){}$('dSec').close();render();alert('تم الحفظ. تذكّر مطابقته داخل التطبيق.')}
+
+/* ===== النسخ السحابية ===== */
+const LSB='qs_act_cloud';let CB={url:'',auth:''};try{CB=Object.assign(CB,JSON.parse(localStorage.getItem(LSB)||'{}'))}catch(e){}
+const cbUrl=(p,q)=>{const u=(CB.url||'').trim().replace(/\/+$/,'');const qs=[];if(CB.auth)qs.push('auth='+encodeURIComponent(CB.auth));if(q)qs.push(q);return u+'/'+p+'.json'+(qs.length?'?'+qs.join('&'):'')};
+async function cbGet(p,q){if(!CB.url)throw new Error('ضع رابط القاعدة أولاً');const r=await fetch(cbUrl(p,q),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status+(r.status===401?' — صلاحية القراءة (السرّ/القواعد)':''));return r.json()}
+function openCloud(){$('cb_url').value=CB.url;$('cb_auth').value=CB.auth;$('cb_out').textContent='';$('dCloud').showModal()}
+function saveCloud(){CB.url=$('cb_url').value.trim();CB.auth=$('cb_auth').value.trim();try{localStorage.setItem(LSB,JSON.stringify(CB))}catch(e){}alert('تم الحفظ — صدّر status.json من جديد لينتقل الرابط للتطبيقات')}
+const dayDiff=ds=>Math.round((new Date(iso(new Date())+'T00:00:00')-new Date(ds+'T00:00:00'))/864e5);
+async function testCloud(){CB.url=$('cb_url').value.trim();CB.auth=$('cb_auth').value.trim();try{localStorage.setItem(LSB,JSON.stringify(CB))}catch(e){}
+ const o=$('cb_out');o.textContent='جارٍ الفحص…';
+ try{const m=(await cbGet('backups_meta'))||{};const known=new Set(DEVS.map(d=>d.dev));
+  const rows=DEVS.map(d=>{const dates=Object.keys(m[d.dev]||{}).sort();const last=dates[dates.length-1];const n=last?dayDiff(last):null;
+   const cls=n===null?'bad':n<=1?'ok':n<=3?'warn':'bad';const txt=n===null?'لا توجد نسخة':n===0?'اليوم':n===1?'أمس':'منذ '+n+' أيام';
+   return `<div style="margin:4px 0"><span class="pill ${cls}">${txt}</span> ${esc(d.client||d.dev)} <span class="mono">(${esc(d.dev)})</span> — ${dates.length} نسخة</div>`}).join('');
+  const unk=Object.keys(m).filter(k=>!known.has(k)).map(k=>`<div style="margin:4px 0"><span class="pill warn">جهاز غير مسجّل</span> <span class="mono">${esc(k)}</span> — ${Object.keys(m[k]).length} نسخة</div>`).join('');
+  o.innerHTML='<b style="color:var(--ok)">✔ الاتصال ناجح</b>'+(rows||'')+unk}catch(e){o.innerHTML='<b style="color:var(--bad)">فشل: '+esc(e.message)+'</b>'}}
+async function gunzipB64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return await new Response(ds.readable).text()}
+async function openBackups(id){const d=DEVS.find(x=>x.id===id);$('bk_t').textContent='نسخ بيانات: '+(d.client||d.dev);$('bk_list').textContent='جارٍ التحميل…';$('dBak').showModal();
+ try{const m=(await cbGet('backups_meta/'+d.dev))||{};const ks=Object.keys(m).sort().reverse();
+  $('bk_list').innerHTML=ks.length?ks.map(k=>`<div class="dev" style="grid-template-columns:1fr auto;margin-bottom:6px"><div><b>${k}</b><div class="m">${new Date(m[k].ts).toLocaleString('ar')} • ${(m[k].rawBytes/1024).toFixed(0)} ك.ب (مضغوط ${(m[k].bytes/1024).toFixed(0)})</div></div><button class="sm g" onclick="dlBackup('${d.dev}','${k}')">⬇️ تحميل .qsdb</button></div>`).join(''):'لا توجد نسخ لهذا الجهاز بعد.'}
+ catch(e){$('bk_list').innerHTML='<b style="color:var(--bad)">'+esc(e.message)+'</b> — اضبط الرابط من «☁️ النسخ السحابية».'}}
+async function dlBackup(dev,date){try{const r=await cbGet('backups/'+dev+'/'+date);let txt=r.data;if(String(txt).startsWith('gz:'))txt=await gunzipB64(txt.slice(3));
+ const db=JSON.parse(txt);dl('qwairah_'+dev+'_'+date+'.qsdb',JSON.stringify({format:'QWAIRAH_SOFT_DB',version:3,exportedAt:date,db}),'application/octet-stream')}catch(e){alert('تعذّر التحميل: '+e.message)}}
+function toggleOff(id){const d=DEVS.find(x=>x.id===id);d.off=!d.off;save();render();alert(d.off?'سيُوقَف هذا الجهاز عند نشر status.json الجديد.':'سيُعاد تشغيل الجهاز عند نشر status.json الجديد.')}
+
+$('hlogo').src=DEFAULT_LOGO;render();
+</script></body></html>
