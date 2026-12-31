@@ -29,6 +29,9 @@ jobs:
           [ -f tools/Generator_Qwairah_soft.png ] && cp -f tools/Generator_Qwairah_soft.png www/ 2>/dev/null || true
           npm install --no-audit --no-fund
           [ -d android ] || npx cap add android
+          rm -rf node_modules/.bin/cap node_modules/@capacitor/cli
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          test -f node_modules/@capacitor/cli/package.json || npm install --no-save --no-audit --no-fund @capacitor/cli@latest
           npx cap sync android
       - name: Build Debug APK
         working-directory: android
