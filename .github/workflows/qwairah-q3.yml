@@ -42,28 +42,51 @@ jobs:
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           fi
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Build web bundle
+      - name: Inventory repository files
         run: |
+          find . -maxdepth 4 -not -path '*/.*' -not -path './node_modules*' | sort
+      - name: Clean stale node_modules & install dependencies
+        run: |
+          rm -rf node_modules
+          npm install --no-audit --no-fund
+      - name: Organize assets & build web bundle
+        run: |
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh
+          fi
           if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
           mkdir -p www dist
           [ -f index.html ] && cp -f index.html www/index.html || true
+          for extra in patch.css splash.html status.json; do
+            [ -f "$extra" ] && cp -f "$extra" www/ 2>/dev/null || true
+          done
+          if [ -d src ]; then
+            mkdir -p www/src
+            cp -rf src/. www/src/ 2>/dev/null || true
+          fi
       - name: Add Android platform
         run: |
           if [ ! -d android ]; then
             if ! npx cap add android; then
-              npm install --no-save @capacitor/android@latest
+              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
               npx cap add android
             fi
           fi
-      - name: Apply native overrides
+      - name: Apply native overrides & repo assets
         run: |
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
+          if [ -d android-overrides ]; then
+            mkdir -p android/app/src/main
+            cp -rf android-overrides/. android/app/src/main/ 2>/dev/null || true
+          fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
             bash scripts/setup-android.sh
+          elif [ -f setup-android.sh ]; then
+            chmod +x setup-android.sh
+            bash setup-android.sh
           fi
       - name: Sync Capacitor
         run: npx cap sync android
@@ -106,28 +129,46 @@ jobs:
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           fi
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Clean stale node_modules & install dependencies
+        run: |
+          rm -rf node_modules
+          npm install --no-audit --no-fund
       - name: Organize assets & build web
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
             chmod +x scripts/organize-qwairah-assets.sh
             bash scripts/organize-qwairah-assets.sh
           fi
+          if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
+          mkdir -p www
+          for extra in patch.css splash.html status.json; do
+            [ -f "$extra" ] && cp -f "$extra" www/ 2>/dev/null || true
+          done
+          if [ -d src ]; then
+            mkdir -p www/src
+            cp -rf src/. www/src/ 2>/dev/null || true
+          fi
       - name: Add & sync Android
         run: |
           if [ ! -d android ]; then
             if ! npx cap add android; then
-              npm install --no-save @capacitor/android@latest
+              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
               npx cap add android
             fi
           fi
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
           npx cap sync android
+          if [ -d android-overrides ]; then
+            mkdir -p android/app/src/main
+            cp -rf android-overrides/. android/app/src/main/ 2>/dev/null || true
+          fi
           if [ -f scripts/setup-android.sh ]; then
             chmod +x scripts/setup-android.sh
             bash scripts/setup-android.sh
+          elif [ -f setup-android.sh ]; then
+            chmod +x setup-android.sh
+            bash setup-android.sh
           fi
       - name: Decode keystore & sign Gradle
         env:
@@ -183,10 +224,14 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
+      - name: Ensure Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMGR=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
       - name: Build Activator APK
         run: |
           cd activation-app
@@ -194,6 +239,7 @@ jobs:
             mkdir -p www
             cp ../public/activation_generator.html www/index.html
           fi
+          rm -rf node_modules
           npm install
           [ -d android ] || npx cap add android
           npx cap sync android
