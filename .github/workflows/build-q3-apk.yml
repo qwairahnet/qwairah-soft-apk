@@ -1,0 +1,59 @@
+name: Build QwairahSoft Q3 APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies & build web bundle
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm run build
+          fi
+
+      - name: Setup Java & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+        uses: android-actions/setup-android@v3
+
+      - name: Sync Capacitor Android (if present)
+        run: |
+          if [ -f capacitor.config.json ] || [ -f capacitor.config.ts ]; then
+            npx cap sync android || true
+          fi
+
+      - name: Build Android APK
+        run: |
+          if [ -d android ] && [ -f android/gradlew ]; then
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            echo "No android/gradlew project found yet; check existing workflows."
+          fi
+
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwairahsoft-q3-apk
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            dist/*.apk
+          if-no-files-found: ignore
