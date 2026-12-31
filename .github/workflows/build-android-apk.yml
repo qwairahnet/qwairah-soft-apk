@@ -1,4 +1,4 @@
-name: Build Qwairah Soft Android APK
+name: Build Qwairah Soft Android APKs
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build-main-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,8 +60,118 @@ jobs:
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Rename APK to قويره سوفت.apk
+        run: |
+          mkdir -p dist-apks
+          APK_SRC=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          test -n "$APK_SRC"
+          cp "$APK_SRC" "dist-apks/قويره سوفت.apk"
+
+      - name: Upload قويره سوفت APK
         uses: actions/upload-artifact@v4
         with:
           name: qwairah-soft-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: dist-apks/قويره سوفت.apk
+
+  build-generator-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          api-level: 35
+          build-tools: 35.0.0
+
+      - name: Prepare Generator web bundle & background asset
+        run: |
+          mkdir -p generator-app/www generator-app/assets
+          test -f tools/activation_generator.html
+          cp tools/activation_generator.html generator-app/www/index.html
+
+          if [ -f tools/Generator_Qwairah_soft.png ]; then
+            cp tools/Generator_Qwairah_soft.png generator-app/www/Generator_Qwairah_soft.png
+            cp tools/Generator_Qwairah_soft.png generator-app/assets/Generator_Qwairah_soft.png
+          else
+            echo "Warning: tools/Generator_Qwairah_soft.png not found"
+          fi
+
+          # حقن خلفية الصورة داخل صفحة المولد مع الحفاظ على التوافق
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("generator-app/www/index.html")
+          html = p.read_text(encoding="utf-8")
+          bg_css = (
+              "<style id='qw-gen-bg'>"
+              "body{background:linear-gradient(rgba(4,33,15,.72),rgba(4,33,15,.82)),"
+              "url('./Generator_Qwairah_soft.png') center/cover fixed no-repeat !important;}"
+              "</style>"
+          )
+          if "qw-gen-bg" not in html:
+              html = html.replace("</head>", bg_css + "</head>", 1)
+          p.write_text(html, encoding="utf-8")
+          PY
+
+      - name: Init Capacitor project for Generator
+        working-directory: generator-app
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund @capacitor/core@6.1.2 @capacitor/cli@6.1.2 @capacitor/android@6.1.2
+          cat <<'CAPEOF' > capacitor.config.json
+          {
+            "appId": "com.qwairah.activation.generator",
+            "appName": "مولد قويره سوفت",
+            "webDir": "www"
+          }
+          CAPEOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Set Generator app name and icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          strings_xml = Path("generator-app/android/app/src/main/res/values/strings.xml")
+          if strings_xml.exists():
+              txt = strings_xml.read_text(encoding="utf-8")
+              txt = txt.replace("مولد قويره سوفت", "مولد قويره سوفت")
+              import re
+              txt = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">مولد قويره سوفت</string>', txt)
+              txt = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">مولد قويره سوفت</string>', txt)
+              strings_xml.write_text(txt, encoding="utf-8")
+          PY
+
+          if command -v convert >/dev/null 2>&1 && [ -f generator-app/assets/Generator_Qwairah_soft.png ]; then
+            for d in generator-app/android/app/src/main/res/mipmap-*; do
+              mkdir -p "$d"
+              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher.png" || true
+              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher_round.png" || true
+              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher_foreground.png" || true
+            done
+          fi
+
+      - name: Build Generator debug APK
+        working-directory: generator-app/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK to مولد قويره سوفت.apk
+        run: |
+          mkdir -p dist-generator-apk
+          APK_SRC=$(find generator-app/android/app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          test -n "$APK_SRC"
+          cp "$APK_SRC" "dist-generator-apk/مولد قويره سوفت.apk"
+
+      - name: Upload مولد قويره سوفت APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwairah-generator-debug-apk
+          path: dist-generator-apk/مولد قويره سوفت.apk
