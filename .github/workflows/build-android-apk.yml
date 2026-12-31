@@ -92,20 +92,28 @@ jobs:
           api-level: 35
           build-tools: 35.0.0
 
+      - name: Install ImageMagick & Python Pillow
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y imagemagick python3-pil
+
       - name: Prepare Generator web bundle & background asset
         run: |
           mkdir -p generator-app/www generator-app/assets
           test -f tools/activation_generator.html
           cp tools/activation_generator.html generator-app/www/index.html
 
-          if [ -f tools/Generator_Qwairah_soft.png ]; then
-            cp tools/Generator_Qwairah_soft.png generator-app/www/Generator_Qwairah_soft.png
-            cp tools/Generator_Qwairah_soft.png generator-app/assets/Generator_Qwairah_soft.png
-          else
-            echo "Warning: tools/Generator_Qwairah_soft.png not found"
-          fi
+          ICON_SRC=""
+          for candidate in tools/Generator_Qwairah_soft.png Generator_Qwairah_soft.png QwairahSoft_project/tools/Generator_Qwairah_soft.png assets/media/Generator_Qwairah_soft.png; do
+            if [ -f "$candidate" ]; then
+              ICON_SRC="$candidate"
+              break
+            fi
+          done
+          test -n "$ICON_SRC"
+          cp "$ICON_SRC" generator-app/www/Generator_Qwairah_soft.png
+          cp "$ICON_SRC" generator-app/assets/Generator_Qwairah_soft.png
 
-          # حقن خلفية الصورة داخل صفحة المولد مع الحفاظ على التوافق
           python3 - <<'PY'
           from pathlib import Path
           p = Path("generator-app/www/index.html")
@@ -136,28 +144,48 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Set Generator app name and icon
+      - name: Set Generator app name and crisp adaptive icons
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           strings_xml = Path("generator-app/android/app/src/main/res/values/strings.xml")
           if strings_xml.exists():
               txt = strings_xml.read_text(encoding="utf-8")
-              txt = txt.replace("مولد قويره سوفت", "مولد قويره سوفت")
-              import re
               txt = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">مولد قويره سوفت</string>', txt)
               txt = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">مولد قويره سوفت</string>', txt)
               strings_xml.write_text(txt, encoding="utf-8")
-          PY
 
-          if command -v convert >/dev/null 2>&1 && [ -f generator-app/assets/Generator_Qwairah_soft.png ]; then
-            for d in generator-app/android/app/src/main/res/mipmap-*; do
-              mkdir -p "$d"
-              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher.png" || true
-              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher_round.png" || true
-              convert generator-app/assets/Generator_Qwairah_soft.png -resize 192x192 "$d/ic_launcher_foreground.png" || true
-            done
-          fi
+          from PIL import Image
+          src = Image.open("generator-app/assets/Generator_Qwairah_soft.png").convert("RGBA")
+          # تكبير طفيف لملء الإطار وتجنب الحواف البيضاء في الأيقونات التكيفية
+          w, h = src.size
+          side = min(w, h)
+          src = src.crop(((w - side)//2, (h - side)//2, (w + side)//2, (h + side)//2))
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          res_dir = Path("generator-app/android/app/src/main/res")
+          for folder, px in sizes.items():
+              d = res_dir / folder
+              d.mkdir(parents=True, exist_ok=True)
+              img = src.resize((px, px), Image.Resampling.LANCZOS)
+              img.save(d / "ic_launcher.png")
+              img.save(d / "ic_launcher_round.png")
+              img.save(d / "ic_launcher_foreground.png")
+
+          # إزالة أي تعريفات adaptive قديمة تفرض شعار Capacitor، وتوحيدها على الصورة
+          v26 = res_dir / "mipmap-anydpi-v26"
+          if v26.exists():
+              for f in v26.glob("*.xml"):
+                  f.unlink()
+          PY
 
       - name: Build Generator debug APK
         working-directory: generator-app/android
