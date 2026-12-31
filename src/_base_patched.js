@@ -666,8 +666,8 @@ async function prevImg(id){const d=await pickImage(id);window['img_'+id]=d;$('#'
 window.addEventListener('online',updateStrip);window.addEventListener('offline',updateStrip);
 
 /* ============ الرئيسية + الحسابات + كشف الحساب + بناة المستندات ============ */
-const docNo=(t,id)=>{const m={inv:'invoices',vch:'vouchers',jrn:'journals',exc:'exchanges',stk:'stockOps',opn:'openings'}[t];const d=m&&DB[m].find(x=>x.id===id);return d?d.number:(t==='close'?'إقفال':'')};
-const docKindName=t=>({inv:'فاتورة',vch:'سند',jrn:'قيد',exc:'مصارفة',stk:'مخزني',opn:'افتتاحي',close:'إقفال'}[t]||'');
+const docNo=(t,id)=>{const m={inv:'invoices',vch:'vouchers',jrn:'journals',exc:'exchanges',stk:'stockOps',opn:'openings',mjr:'mjournals'}[t];const d=m&&(DB[m]||[]).find(x=>x.id===id);return d?d.number:(t==='close'?'إقفال':'')};
+const docKindName=t=>({inv:'فاتورة',vch:'سند',jrn:'قيد',exc:'مصارفة',stk:'مخزني',opn:'افتتاحي',close:'إقفال',mjr:'قيد مركب'}[t]||'');
 const curName=c=>curObj(c)?.name||c;
 
 function invoiceDoc_o(i){const s=i.type==='sale',PR=DB.settings.print,a=getAcc(i.acc),b=baseCur();
@@ -788,14 +788,14 @@ function listDoc(accId,t,from,to){const inR=d=>(!from||d.date>=from)&&(!to||d.da
  return{kind:'list',title,meta:[['من',from||'البداية'],['إلى',to||today()]],sections:[{cols:['الرقم','التاريخ','من حساب','إلى حساب','العملة','المبلغ','البيان'],rows,txt:[2,3,6],foot:[['','','','','الإجمالي',num(tv)+' '+baseCur(),'']]}],sig:false}}
 
 function remModal(accId){const a=getAcc(accId);
- modal({title:'🔔 تنبيه لـ '+esc(a.name),body:`<div class="grid2">${fld('موعد التنبيه',`<input type="datetime-local" id="rm_when" value="${today()}T09:00">`)}${fld('القناة',sel('rm_ch',[['wa','واتساب'],['sms','رسالة نصية'],['tg','تيليجرام']],'wa'))}</div>${fld('نص الرسالة','<textarea id="rm_txt" rows="3">تذكير: نرجو تسوية رصيد حسابكم لدى '+esc(DB.settings.personal.name)+'.</textarea>')}`,
+ modal({title:'🔔 تنبيه لـ '+esc(a.name),body:`<div class="grid2">${fld('موعد التنبيه',`<input type="datetime-local" id="rm_when" value="${today()}T09:00">`)}${fld('القناة',sel('rm_ch',[['wa','واتساب'],['w4b','واتساب أعمال'],['sms','رسالة نصية'],['tg','تيليجرام']],(DB.settings.p11&&DB.settings.p11.remCh)||'wa'))}</div>${fld('نص الرسالة','<textarea id="rm_txt" rows="3">تذكير: نرجو تسوية رصيد حسابكم لدى '+esc(DB.settings.personal.name)+'.</textarea>')}`,
   buttons:[{label:'💾 حفظ التنبيه',cls:'btn orange',fn:()=>{if(!V('rm_when')){toast('حدد الموعد','err');return false}DB.reminders.push({id:uid(),acc:accId,when:V('rm_when'),ch:V('rm_ch'),text:V('rm_txt'),done:false});commit();toast('تم حفظ التنبيه','ok')}},{label:'إلغاء',cls:'btn'}]})}
-PAGES.alerts=()=>{const rows=[...DB.reminders].sort((a,b)=>a.when<b.when?-1:1).map(r=>[r.when.replace('T',' '),esc(accName(r.acc)),{wa:'واتساب',sms:'رسالة',tg:'تيليجرام'}[r.ch],esc(r.text),r.done?'✔ تم':'<span class="tag warn">قيد الانتظار</span>',(r.done?'':iconBtn('📨','إرسال الآن',`fireRem('${r.id}')`))+iconBtn('🗑️','حذف',`delRem('${r.id}')`)]);
+PAGES.alerts=()=>{const rows=[...DB.reminders].sort((a,b)=>a.when<b.when?-1:1).map(r=>[r.when.replace('T',' '),esc(accName(r.acc)),{wa:'واتساب',w4b:'واتساب أعمال',sms:'رسالة',tg:'تيليجرام'}[r.ch]||r.ch,esc(r.text),r.done?'✔ تم':'<span class="tag warn">قيد الانتظار</span>',(r.done?'':iconBtn('📨','إرسال الآن',`fireRem('${r.id}')`))+iconBtn('🗑️','حذف',`delRem('${r.id}')`)]);
  return{title:'🔔 التنبيهات المجدولة',search:true,html:tbl(['الموعد','الحساب','القناة','النص','الحالة',''],rows)}};
 function fireRem(id){const r=DB.reminders.find(x=>x.id===id);if(!r)return;const a=getAcc(r.acc);if(!a?.phone){toast('لا يوجد رقم جوال','err');return}
  const txt=r.text+'\n'+balanceLine(r.acc);openChannel(r.ch,a.phone,txt);r.done=true;commit();setTimeout(render,300)}
 function delRem(id){DB.reminders=DB.reminders.filter(x=>x.id!==id);commit();render()}
-function checkReminders(){const due=DB.reminders.filter(r=>!r.done&&r.when<=today()+'T'+nowTime());if(!due.length||document.querySelector('.mback'))return;
+function checkReminders(){if(typeof p11RemAutoOn==='function'&&p11RemAutoOn()){p11RemRun();return}const due=DB.reminders.filter(r=>!r.done&&r.when<=today()+'T'+nowTime());if(!due.length||document.querySelector('.mback'))return;
  modal({title:'🔔 تنبيهات مستحقة ('+due.length+')',body:due.map(r=>`<div class="sc" style="padding:8px;border-bottom:1px solid #ffffff22"><b>${esc(accName(r.acc))}</b> — ${esc(r.text)}</div>`).join(''),buttons:[...due.slice(0,3).map(r=>({label:'📨 إرسال: '+accName(r.acc),cls:'btn orange',keep:true,fn:()=>fireRem(r.id)})),{label:'لاحقاً',cls:'btn'}]})}
 
 /* ============ الفواتير، السندات، القيود، المصارفة ============ */
@@ -1154,10 +1154,10 @@ PAGES.settings=()=>{
   ['notif','📨 الإشعارات'],
   ['backup','☁️ النسخ والربط (إيميل/درايف)'],
   ['users','👥 المستخدمون والصلاحيات'],
-  ['p3','🧩 ميزات متقدمة'],['p4','🧠 خدمات ذكية'],['p5','🎨 التصميم والصوت'],['p7','✍️ التفقيط'],['hub','🗂️ فهرس الإعدادات'],['p9','🧾 تصميم الصور والإشعارات'],['p8','📨 الإشعارات والواتساب'],['acc8','📚 قواعد المحاسبة'],['chk','🩺 فحص وربط النظام'],['p8s','🧰 عملاء بسيط'],['dev','📱 دوال الأندرويد'],['sync','🔄 المزامنة'],['hdr','🖨️ ترويسة الطباعة'],['look','🎛️ الشكل والأزرار'],['monthly','📅 شهري وترخيص'],
+  ['p3','🧩 ميزات متقدمة'],['p4','🧠 خدمات ذكية'],['p5','🎨 التصميم والصوت'],['p7','✍️ التفقيط'],['hub','🗂️ فهرس الإعدادات'],['p9','🧾 تصميم الصور والإشعارات'],['p8','📨 الإشعارات والواتساب'],['acc8','📚 قواعد المحاسبة'],['chk','🩺 فحص وربط النظام'],['p8s','🧰 عملاء بسيط'],['dev','📱 دوال الأندرويد'],['p11','📸 تصوير الفواتير والتنبيهات'],['sync','🔄 المزامنة'],['hdr','🖨️ ترويسة الطباعة'],['look','🎛️ الشكل والأزرار'],['monthly','📅 شهري وترخيص'],
   ['other','⚡ إعدادات إضافية']
  ],STAB,'setSTab');
- let b='';{const X=(STAB==='sync')?syncTabHtml()+cloudBakCardHtml():(STAB==='p3')?p3TabHtml():(STAB==='p4')?p4TabHtml():(STAB==='p5')?p5TabHtml():(STAB==='p7')?p7TabHtml():(STAB==='hub')?p8HubHtml():(STAB==='p9')?p9TabHtml():(STAB==='acc8')?p8AccTabHtml():(STAB==='chk')?p8ChkHtml():(STAB==='p8')?p8TabHtml():(STAB==='p8s')?p8sTabHtml():(STAB==='dev')?p10DevHtml():extraTabHtml(STAB);if(X!==null&&X!==undefined)b=X}
+ let b='';{const X=(STAB==='sync')?syncTabHtml()+cloudBakCardHtml():(STAB==='p3')?p3TabHtml():(STAB==='p4')?p4TabHtml():(STAB==='p5')?p5TabHtml():(STAB==='p7')?p7TabHtml():(STAB==='hub')?p8HubHtml():(STAB==='p9')?p9TabHtml():(STAB==='acc8')?p8AccTabHtml():(STAB==='chk')?p8ChkHtml():(STAB==='p8')?p8TabHtml():(STAB==='p8s')?p8sTabHtml():(STAB==='dev')?p10DevHtml():(STAB==='p11')?p11TabHtml():extraTabHtml(STAB);if(X!==null&&X!==undefined)b=X}
 
  if(STAB==='personal'){
   b=`<div class="card"><div class="grid2">
