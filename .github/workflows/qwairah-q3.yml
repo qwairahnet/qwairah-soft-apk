@@ -46,12 +46,8 @@ jobs:
         run: |
           rm -rf node_modules
           npm install --no-audit --no-fund
-      - name: Organize assets & build web bundle
+      - name: Build web bundle
         run: |
-          if [ -f scripts/organize-qwairah-assets.sh ]; then
-            chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh || true
-          fi
           if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
           mkdir -p www dist
@@ -67,13 +63,17 @@ jobs:
             mkdir -p www/tools
             cp -rf tools/. www/tools/ 2>/dev/null || true
           fi
-      - name: Add Android platform
+      - name: Add Android platform & organize assets
         run: |
           if [ ! -d android ]; then
             if ! npx cap add android; then
               npm install --no-save @capacitor/cli@latest @capacitor/android@latest
               npx cap add android
             fi
+          fi
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
           fi
       - name: Apply native overrides & android-soft sources
         run: |
@@ -151,12 +151,8 @@ jobs:
         run: |
           rm -rf node_modules
           npm install --no-audit --no-fund
-      - name: Organize assets & build web
+      - name: Build web bundle
         run: |
-          if [ -f scripts/organize-qwairah-assets.sh ]; then
-            chmod +x scripts/organize-qwairah-assets.sh
-            bash scripts/organize-qwairah-assets.sh || true
-          fi
           if [ -f build.mjs ]; then node build.mjs || true; fi
           if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
           mkdir -p www
@@ -178,6 +174,10 @@ jobs:
               npm install --no-save @capacitor/cli@latest @capacitor/android@latest
               npx cap add android
             fi
+          fi
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
           fi
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
           npx cap sync android
