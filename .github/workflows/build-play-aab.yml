@@ -1,0 +1,98 @@
+name: Build Qwairah Soft Play AAB
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout repository with full history and LFS media
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Organize assets and build web bundle
+        run: |
+          if [ -f scripts/organize-qwairah-assets.sh ]; then
+            chmod +x scripts/organize-qwairah-assets.sh
+            bash scripts/organize-qwairah-assets.sh || true
+          fi
+          npm run build
+      - name: Add Android platform
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+      - name: Install ImageMagick
+        run: |
+          if command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update -y && sudo apt-get install -y imagemagick || true
+          fi
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Apply native overrides after sync
+        run: |
+          if [ -f scripts/setup-android.sh ]; then
+            chmod +x scripts/setup-android.sh
+            bash scripts/setup-android.sh
+          fi
+      - name: Decode release keystore and configure Gradle signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p android/app/signing
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/signing/release.keystore
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/build.gradle";
+            if (!fs.existsSync(p)) process.exit(0);
+            let g = fs.readFileSync(p, "utf8");
+            const signingBlock = `android {
+    signingConfigs {
+        release {
+            storeFile file("signing/release.keystore")
+            storePassword System.getenv("RELEASE_STORE_PASSWORD")
+            keyAlias System.getenv("RELEASE_KEY_ALIAS")
+            keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+        }
+    }
+`;
+            if (!g.includes("signingConfigs")) {
+              g = g.replace(/android\s*\{/, signingBlock);
+            }
+            g = g.replace(
+              /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
+              "$1\n            signingConfig signingConfigs.release"
+            );
+            fs.writeFileSync(p, g, "utf8");
+          '
+      - name: Build signed release AAB
+        working-directory: android
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon --stacktrace
+      - name: Upload release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwairah-soft-play-aab
+          path: android/app/build/outputs/bundle/release/*.aab
