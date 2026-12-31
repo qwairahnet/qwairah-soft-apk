@@ -33,21 +33,36 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          api-level: 35
-          build-tools: 35.0.0
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+      - name: Clean stale node_modules & install dependencies
+        run: |
+          rm -rf node_modules
+          npm install --no-audit --no-fund
       - name: Build web bundle
         run: |
           if [ -f build.mjs ]; then node build.mjs || true; fi
-          npm run build
+          if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
+          mkdir -p www dist
+          [ -f index.html ] && cp -f index.html www/index.html || true
       - name: Add Android platform
         run: |
-          if [ ! -d android ]; then npx cap add android; fi
+          if [ ! -d android ]; then
+            if ! npx cap add android; then
+              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
+              npx cap add android
+            fi
+          fi
       - name: Apply native overrides
         run: |
-          sudo apt-get update -y && sudo apt-get install -y imagemagick
-          if [ -f scripts/setup-android.sh ]; then bash scripts/setup-android.sh; fi
+          sudo apt-get update -y && sudo apt-get install -y imagemagick || true
+          if [ -f scripts/setup-android.sh ]; then
+            chmod +x scripts/setup-android.sh
+            bash scripts/setup-android.sh
+          fi
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Build debug APK
@@ -78,18 +93,32 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+      - name: Clean stale node_modules & install dependencies
+        run: |
+          rm -rf node_modules
+          npm install --no-audit --no-fund
       - name: Organize assets & build web
         run: |
           if [ -f scripts/organize-qwairah-assets.sh ]; then
             chmod +x scripts/organize-qwairah-assets.sh
             bash scripts/organize-qwairah-assets.sh
           fi
-          npm run build
+          if npm run | grep -qE "^\s*build(\s|:|$)"; then npm run build; fi
       - name: Add & sync Android
         run: |
-          if [ ! -d android ]; then npx cap add android; fi
+          if [ ! -d android ]; then
+            if ! npx cap add android; then
+              npm install --no-save @capacitor/cli@latest @capacitor/android@latest
+              npx cap add android
+            fi
+          fi
           sudo apt-get update -y && sudo apt-get install -y imagemagick || true
           npx cap sync android
           if [ -f scripts/setup-android.sh ]; then
@@ -147,24 +176,21 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Prepare SDK & build activator
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+      - name: Build Activator APK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          SDKMGR_BIN=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMGR_BIN" ]; then
-            echo "$(dirname "$SDKMGR_BIN")" >> "$GITHUB_PATH"
-            mkdir -p "$SDK_ROOT/licenses"
-            yes | "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMGR_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          fi
           cd activation-app
           if [ -f ../public/activation_generator.html ]; then
             mkdir -p www
             cp ../public/activation_generator.html www/index.html
           fi
+          rm -rf node_modules
           npm install
           [ -d android ] || npx cap add android
           npx cap sync android
